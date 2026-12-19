@@ -23,8 +23,10 @@ expected=07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
 printf '%s  %s\n' "$expected" "$resources/wintun.zip" | shasum -a 256 -c -
 unzip -q "$resources/wintun.zip" -d "$resources"
 command -v zstd >/dev/null
-if ! docker image inspect lanvia-rpm-builder:fedora44 >/dev/null 2>&1; then
-    docker build -t lanvia-rpm-builder:fedora44 packaging/linux/rpm
+if ! command -v rpmbuild >/dev/null 2>&1; then
+    if ! docker image inspect lanvia-rpm-builder:fedora44 >/dev/null 2>&1; then
+        docker build -t lanvia-rpm-builder:fedora44 packaging/linux/rpm
+    fi
 fi
 for arch in amd64 arm64; do
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.defaultServer=$server_url" -o "$out/bin/lanvia-linux-$arch" ./cmd/lanvia

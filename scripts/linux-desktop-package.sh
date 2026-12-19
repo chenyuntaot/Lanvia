@@ -52,14 +52,24 @@ rpm)
     install -d "$stage/usr/lib/sysusers.d"
     install -m 0644 packaging/linux/lanvia.sysusers.conf "$stage/usr/lib/sysusers.d/lanvia.conf"
     workdir=$(pwd -P)
-    docker run --rm --network none -v "$workdir:/workspace" -w /workspace lanvia-rpm-builder:fedora44 \
+    if command -v rpmbuild >/dev/null 2>&1; then
         rpmbuild -bb --target "$rpm_arch" \
-        --define "_topdir /workspace/$stage/rpmbuild" \
-        --define "_build_id_links none" --define "__strip /bin/true" \
-        --define "lanvia_version $version" \
-        --define "lanvia_payload /workspace/$stage" \
-        --define "lanvia_hooks /workspace/packaging/linux" \
-        packaging/linux/rpm/lanvia-desktop.spec
+            --define "_topdir $stage/rpmbuild" \
+            --define "_build_id_links none" --define "__strip /bin/true" \
+            --define "lanvia_version $version" \
+            --define "lanvia_payload $stage" \
+            --define "lanvia_hooks $workdir/packaging/linux" \
+            "$workdir/packaging/linux/rpm/lanvia-desktop.spec"
+    else
+        docker run --rm --network none -v "$workdir:/workspace" -w /workspace lanvia-rpm-builder:fedora44 \
+            rpmbuild -bb --target "$rpm_arch" \
+            --define "_topdir /workspace/$stage/rpmbuild" \
+            --define "_build_id_links none" --define "__strip /bin/true" \
+            --define "lanvia_version $version" \
+            --define "lanvia_payload /workspace/$stage" \
+            --define "lanvia_hooks /workspace/packaging/linux" \
+            packaging/linux/rpm/lanvia-desktop.spec
+    fi
     install -m 0644 "$stage/rpmbuild/RPMS/$rpm_arch/lanvia-desktop-$version-1.$rpm_arch.rpm" "$output"
     ;;
 arch)

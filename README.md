@@ -1,10 +1,40 @@
-# Lanvia
+<p align="center">
+  <img src="docs/images/lanvia-icon.png" alt="Lanvia 应用图标" width="128">
+</p>
+
+<h1 align="center">Lanvia</h1>
+
+<p align="center">自托管的私有设备网络，支持 macOS、Windows、Linux 和 Linux 命令行客户端。</p>
+
+<p align="center">
+  <a href="https://github.com/chenyuntaot/Lanvia/actions/workflows/release.yml"><img src="https://github.com/chenyuntaot/Lanvia/actions/workflows/release.yml/badge.svg" alt="Build and release"></a>
+  <img src="https://img.shields.io/github/license/chenyuntaot/Lanvia" alt="MIT License">
+  <img src="https://img.shields.io/github/v/release/chenyuntaot/Lanvia" alt="Latest release">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-6d5dfc" alt="Platforms">
+  <img src="https://img.shields.io/badge/self--hosted-private%20network-20b486" alt="Self hosted private network">
+</p>
+
+<p align="center">
+  <a href="https://github.com/chenyuntaot/Lanvia/releases">下载最新版本</a> ·
+  <a href="https://github.com/chenyuntaot/Lanvia#快速开始">快速开始</a> ·
+  <a href="https://github.com/chenyuntaot/Lanvia/blob/main/internal/dashboard/ui/guide.md">使用文档</a>
+</p>
 
 Lanvia 是一个自托管的私有设备网络。你可以在自己的公网 Linux 服务器上运行服务端，再把 macOS、Windows、Linux 桌面端或 Linux 命令行客户端加入同一个网络。
 
 Lanvia 为每台已配对设备分配固定的私有 IPv4 地址。设备之间优先尝试 UDP 直连，直连失败时通过同一台 VPS 中继加密流量。加入网络后，可以使用设备的 Lanvia IP 进行 SSH、远程开发和其他 TCP 连接。
 
 项目不依赖 Tailscale 或其他第三方组网控制面。服务端、管理后台、设备配对、直连探测和中继都包含在本项目中。
+
+## 界面预览
+
+<p align="center">
+  <img src="docs/images/lanvia-client-topology.png" alt="Lanvia 客户端网络拓扑和设备详情" width="960">
+</p>
+
+<p align="center">
+  <img src="docs/images/lanvia-admin-devices.png" alt="Lanvia 管理后台设备列表" width="960">
+</p>
 
 ## 功能
 
@@ -104,7 +134,7 @@ sudo docker run -d \
   -v lanvia-data:/data \
   -v lanvia-certificates:/certificates \
   --mount type=bind,src="$PWD/.admin-password",dst=/run/secrets/lanvia-admin,readonly \
-  lanvia-server:0.5.5
+  lanvia-server:0.5.6
 ```
 
 如果你希望使用 HTTPS 80 端口，使用项目中的 `deploy/compose.port80.yml` 作为参考，并将外部 TCP 80 映射到容器的 8082 端口。服务端会根据 `ABILO_DOMAIN` 申请和续签证书。
@@ -344,8 +374,8 @@ macOS 工作流支持以下 GitHub Actions Secrets：
 创建发布版本：
 
 ```sh
-git tag v0.5.5
-git push origin v0.5.5
+git tag v0.5.6
+git push origin v0.5.6
 ```
 
 也可以在 GitHub Actions 页面手动运行工作流。构建产物会上传到 Actions artifact。推送标签时，工作流会创建 GitHub Release 并附加产物。

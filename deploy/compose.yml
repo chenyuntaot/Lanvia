@@ -4,7 +4,7 @@ services:
   dashboard:
     build:
       context: .
-    image: lanvia-server:0.5.5
+    image: lanvia-server:0.5.6
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
