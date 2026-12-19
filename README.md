@@ -131,8 +131,8 @@ curl --fail --silent --show-error -o /dev/null -w '%{http_code}\n' https://lanvi
 
 ### macOS
 
-1. 下载并解压 `Lanvia-macOS.zip`。
-2. 将 `Lanvia.app` 拖到「应用程序」后打开。
+1. 下载 `Lanvia-macOS.dmg`，打开后将 `Lanvia.app` 拖到「应用程序」。也可以使用 `Lanvia-macOS.zip` 解压安装。
+2. 从「应用程序」打开 `Lanvia.app`。
 3. 按「网络权限」引导打开 macOS 设置，完成系统授权。
 4. 在「配对设备」中填写服务器地址和配对码。配对码输入框支持 `⌘V`，也可以点击「粘贴」。
 5. 连接成功后，设备列表会显示固定 IP、路径、延迟和最后在线时间。
@@ -324,8 +324,22 @@ go test ./...
 - Linux amd64 和 arm64 命令行包
 - Linux amd64 和 arm64 桌面包
 - Windows amd64 和 arm64 压缩包
-- macOS 通用应用包
+- macOS `.dmg` 安装包和 `.zip` 应用包
 - Linux amd64 和 arm64 服务端镜像归档
+
+macOS 工作流支持以下 GitHub Actions Secrets：
+
+| Secret | 用途 |
+| --- | --- |
+| `LANVIA_MAC_CERTIFICATE_P12_BASE64` | Base64 编码的 Developer ID `.p12` 证书 |
+| `LANVIA_MAC_CERTIFICATE_PASSWORD` | `.p12` 证书密码 |
+| `LANVIA_MAC_SIGN_IDENTITY` | `codesign` 使用的证书名称 |
+| `LANVIA_MAC_KEYCHAIN_PASSWORD` | CI 临时钥匙串密码，可选 |
+| `LANVIA_APPLE_ID` | Apple Developer 账号，可选 |
+| `LANVIA_APPLE_TEAM_ID` | Apple Team ID，可选 |
+| `LANVIA_APPLE_APP_PASSWORD` | App-specific password，可选 |
+
+配置前三个 Secrets 后，macOS 包会使用 Developer ID 签名。再配置后三个 Apple Secrets，工作流会提交公证并将公证票据装订到安装包。未配置证书时，工作流会生成 ad-hoc 签名包，适合测试环境使用。
 
 创建发布版本：
 

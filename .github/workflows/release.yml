@@ -12,7 +12,7 @@ permissions:
 jobs:
   build-macos:
     name: Build macOS app
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -28,6 +28,13 @@ jobs:
         env:
           LANVIA_SERVER_URL: ''
           ABILO_SERVER_URL: ''
+          LANVIA_MAC_CERTIFICATE_P12_BASE64: ${{ secrets.LANVIA_MAC_CERTIFICATE_P12_BASE64 }}
+          LANVIA_MAC_CERTIFICATE_PASSWORD: ${{ secrets.LANVIA_MAC_CERTIFICATE_PASSWORD }}
+          LANVIA_MAC_SIGN_IDENTITY: ${{ secrets.LANVIA_MAC_SIGN_IDENTITY }}
+          LANVIA_MAC_KEYCHAIN_PASSWORD: ${{ secrets.LANVIA_MAC_KEYCHAIN_PASSWORD }}
+          LANVIA_APPLE_ID: ${{ secrets.LANVIA_APPLE_ID }}
+          LANVIA_APPLE_TEAM_ID: ${{ secrets.LANVIA_APPLE_TEAM_ID }}
+          LANVIA_APPLE_APP_PASSWORD: ${{ secrets.LANVIA_APPLE_APP_PASSWORD }}
         run: |
           set -euo pipefail
           version=$(awk '$1 == "Version" { gsub(/"/, "", $3); print $3; exit }' internal/protocol/types.go)
@@ -69,11 +76,48 @@ jobs:
             --minimum-deployment-target 13.0 --app-icon AppIcon \
             --output-partial-info-plist "$stage/icon.plist" packaging/macos/AppIcon.icon
           /usr/libexec/PlistBuddy -c "Merge $stage/icon.plist" "$app/Contents/Info.plist"
-          codesign --force --sign - "$app"
+          signing_identity="${LANVIA_MAC_SIGN_IDENTITY:-}"
+          if [ -n "${LANVIA_MAC_CERTIFICATE_P12_BASE64:-}" ]; then
+            keychain="$RUNNER_TEMP/lanvia-signing.keychain-db"
+            keychain_password="${LANVIA_MAC_KEYCHAIN_PASSWORD:-lanvia-ci-keychain}"
+            certificate="$RUNNER_TEMP/lanvia-signing.p12"
+            printf '%s' "$LANVIA_MAC_CERTIFICATE_P12_BASE64" | base64 --decode > "$certificate"
+            security create-keychain -p "$keychain_password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$keychain_password" "$keychain"
+            security import "$certificate" -k "$keychain" \
+              -P "${LANVIA_MAC_CERTIFICATE_PASSWORD:-}" -T /usr/bin/codesign -T /usr/bin/security
+            security list-keychains -d user -s "$keychain" login.keychain-db
+            : "${signing_identity:?Set LANVIA_MAC_SIGN_IDENTITY in GitHub Secrets}"
+          else
+            signing_identity="-"
+          fi
+
+          if [ "$signing_identity" = "-" ]; then
+            codesign --force --sign - "$app"
+          else
+            codesign --force --deep --options runtime --timestamp \
+              --sign "$signing_identity" "$app"
+          fi
           codesign --verify --deep --strict "$app"
 
           mkdir -p release-assets
+          hdiutil create -volname Lanvia -srcfolder "$app" -ov -format UDZO \
+            release-assets/Lanvia-macOS.dmg
           ditto -c -k --keepParent "$app" release-assets/Lanvia-macOS.zip
+
+          if [ -n "${LANVIA_APPLE_ID:-}" ] && \
+             [ -n "${LANVIA_APPLE_TEAM_ID:-}" ] && \
+             [ -n "${LANVIA_APPLE_APP_PASSWORD:-}" ]; then
+            xcrun notarytool submit release-assets/Lanvia-macOS.dmg \
+              --apple-id "$LANVIA_APPLE_ID" \
+              --team-id "$LANVIA_APPLE_TEAM_ID" \
+              --password "$LANVIA_APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "$app"
+            ditto -c -k --keepParent "$app" release-assets/Lanvia-macOS.zip
+            hdiutil create -volname Lanvia -srcfolder "$app" -ov -format UDZO \
+              release-assets/Lanvia-macOS.dmg
+          fi
 
       - name: Check generated package for private addresses
         run: |
@@ -86,7 +130,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lanvia-macos
-          path: release-assets/Lanvia-macOS.zip
+          path: |
+            release-assets/Lanvia-macOS.zip
+            release-assets/Lanvia-macOS.dmg
           if-no-files-found: error
 
   build-linux-windows:
@@ -133,6 +179,7 @@ jobs:
           mkdir -p release-assets
           find dist -maxdepth 1 -type f \( \
             -name 'Lanvia-macOS.zip' \
+            -o -name 'Lanvia-macOS.dmg' \
             -o -name 'Lanvia-windows-*.zip' \
             -o -name 'lanvia-desktop-*.deb' \
             -o -name 'lanvia-desktop-*.rpm' \
