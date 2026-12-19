@@ -1,0 +1,7 @@
+services:
+  dashboard:
+    environment:
+      ABILO_URL_PORT: ":80"
+    ports: !override
+      - "80:8082"
+      - "3478:3478/udp"

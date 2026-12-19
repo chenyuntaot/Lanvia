@@ -1,0 +1,272 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"lanvia/internal/protocol"
+)
+
+type desktopRequest struct {
+	Action   string `json:"action"`
+	Server   string `json:"server,omitempty"`
+	Key      string `json:"key,omitempty"`
+	SSHPort  int    `json:"sshPort,omitempty"`
+	DeviceID uint64 `json:"deviceId,omitempty"`
+	Revision string `json:"revision,omitempty"`
+	Name     string `json:"name,omitempty"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+type desktopSnapshot struct {
+	Permission        string            `json:"permission,omitempty"`
+	PermissionMessage string            `json:"permissionMessage,omitempty"`
+	Server            string            `json:"server"`
+	State             string            `json:"state"`
+	StateLabel        string            `json:"stateLabel"`
+	IPs               []string          `json:"ips"`
+	SSHPort           int               `json:"sshPort"`
+	Configured        bool              `json:"configured"`
+	LocalError        string            `json:"localError"`
+	ServiceError      string            `json:"serviceError"`
+	Service           string            `json:"service"`
+	ServiceInfo       *protocol.Service `json:"serviceInfo,omitempty"`
+	Rows              []deviceRow       `json:"rows"`
+}
+
+type deviceRow struct {
+	ID            uint64          `json:"id"`
+	Revision      string          `json:"revision"`
+	Name          string          `json:"name"`
+	Address       string          `json:"address"`
+	Port          string          `json:"port"`
+	State         string          `json:"state"`
+	Path          string          `json:"path"`
+	Latency       string          `json:"latency"`
+	Links         string          `json:"links"`
+	TopologyLinks []protocol.Link `json:"topologyLinks,omitempty"`
+	Version       string          `json:"version"`
+	LastSeen      string          `json:"lastSeen"`
+	Online        bool            `json:"online"`
+	Local         bool            `json:"local"`
+}
+
+func (a app) desktopAction(life context.Context, input desktopRequest) error {
+	ctx, cancel := context.WithTimeout(life, 36*time.Second)
+	defer cancel()
+	switch input.Action {
+	case "join":
+		return a.join(ctx, input.Server, input.Key, input.SSHPort)
+	case "connect", "disconnect":
+		config, err := a.config()
+		if err != nil {
+			return err
+		}
+		return a.setConnected(config, input.Action == "connect")
+	case "ssh-port":
+		return a.setPort(input.SSHPort)
+	case "rename", "remove":
+		config, err := a.config()
+		if err != nil {
+			return err
+		}
+		if config.Token == "" || config.Pending {
+			return errors.New("请先配对")
+		}
+		if !protocol.ValidSecret(input.Revision) || input.DeviceID == 0 {
+			return errors.New("请刷新设备列表后重试")
+		}
+		method := http.MethodPatch
+		name := strings.TrimSpace(input.Name)
+		if input.Action == "remove" {
+			method = http.MethodDelete
+			if input.Username == "" || input.Password == "" {
+				return errors.New("请输入管理员账号和密码")
+			}
+		} else if !protocol.ValidDeviceName(name) {
+			return errors.New("设备名称不能为空，且最多 128 字节")
+		}
+		return requestWithAuth(ctx, config, method, "device-records/"+strconv.FormatUint(input.DeviceID, 10),
+			protocol.DeviceChange{Revision: input.Revision, Name: name}, nil, input.Username, input.Password)
+	default:
+		return errors.New("无法识别该操作")
+	}
+}
+
+func (a app) desktopStatus(life context.Context) desktopSnapshot {
+	snapshot := desktopSnapshot{
+		SSHPort: 22, StateLabel: "状态不可用", Service: "等待设备配对",
+		IPs: []string{}, Rows: []deviceRow{},
+	}
+	config, err := a.config()
+	if err != nil {
+		snapshot.LocalError = err.Error()
+		return snapshot
+	}
+	snapshot.Server = config.Server
+	snapshot.SSHPort = config.SSHPort
+	snapshot.Configured = config.Token != "" && !config.Pending
+
+	ctx, cancel := context.WithTimeout(life, 8*time.Second)
+	defer cancel()
+	type viewResult struct {
+		view protocol.Dashboard
+		err  error
+	}
+	remote := make(chan viewResult, 1)
+	if snapshot.Configured {
+		go func() {
+			var result viewResult
+			result.err = request(ctx, config, http.MethodGet, "view", nil, &result.view)
+			remote <- result
+		}()
+	}
+	status, err := a.localStatus(config)
+	snapshot.State = status.State
+	snapshot.StateLabel = desktopStateLabel(status.State)
+	snapshot.IPs = append(snapshot.IPs, status.IPs...)
+	if err != nil {
+		snapshot.LocalError = err.Error()
+	}
+	if snapshot.Configured {
+		result := <-remote
+		if result.err != nil {
+			snapshot.Service = "服务器暂不可用"
+			snapshot.ServiceError = result.err.Error()
+		} else {
+			service := result.view.Service
+			snapshot.ServiceInfo = &service
+			snapshot.Service = fmt.Sprintf("Lanvia %s · 控制服务 %s · VPS 中继 %s · 已运行 %s",
+				service.Version, healthLabel(service.Control), healthLabel(service.Relay),
+				(time.Duration(service.UptimeSec) * time.Second).String())
+			snapshot.Rows = append(snapshot.Rows, desktopRows(result.view.Devices, config.IP.String())...)
+		}
+	}
+	return snapshot
+}
+
+func desktopRows(devices []protocol.Device, localIP string) []deviceRow {
+	names := make(map[string]string)
+	var localLinks []protocol.Link
+	for _, device := range devices {
+		for _, ip := range device.IPs {
+			names[ip] = device.Name
+			if ip == localIP {
+				localLinks = device.Links
+			}
+		}
+	}
+	var rows []deviceRow
+	for _, device := range devices {
+		row := deviceRow{
+			ID: device.ID, Revision: device.Revision, Online: device.Online,
+			Name: device.Name, Address: strings.Join(device.IPs, "  "),
+			TopologyLinks: device.Links,
+			Port:          "—", State: "离线", Path: "—", Latency: "—", Version: "—", LastSeen: "—",
+		}
+		for _, ip := range device.IPs {
+			row.Local = row.Local || ip == localIP
+		}
+		if device.Version != "" {
+			row.Version = device.Version
+		}
+		if device.LastSeen != nil {
+			row.LastSeen = device.LastSeen.Local().Format("2006-01-02 15:04:05")
+		}
+		if device.Online {
+			row.State = "在线"
+			row.Path = "待测量"
+		}
+		if device.SSHPort > 0 {
+			row.Port = fmt.Sprint(device.SSHPort)
+		}
+		var details []string
+		for _, link := range device.Links {
+			target := names[link.Target]
+			if target == "" {
+				target = link.Target
+			}
+			path, latency := desktopLink(link)
+			details = append(details, target+" · "+path+" · "+latency)
+			if link.Target == localIP || row.Local && len(device.Links) == 1 {
+				row.Path, row.Latency = path, latency
+			}
+		}
+		if row.Local && len(device.Links) > 1 {
+			row.Path = "多条路径"
+		}
+		if device.Online && !row.Local {
+			for _, link := range localLinks {
+				if link.Path != "idle" && slices.Contains(device.IPs, link.Target) {
+					row.Path, row.Latency = desktopLink(link)
+					break
+				}
+			}
+		}
+		row.Links = strings.Join(details, "\n")
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func desktopLink(link protocol.Link) (string, string) {
+	latency := "—"
+	if link.LatencyMS != nil {
+		latency = fmt.Sprintf("%d ms", *link.LatencyMS)
+	}
+	return desktopPathLabel(link.Path), latency
+}
+
+func desktopStateLabel(state string) string {
+	switch state {
+	case "Unpaired":
+		return "待配对"
+	case "Running":
+		return "已连接"
+	case "Stopped":
+		return "已断开"
+	case "Starting":
+		return "正在连接"
+	case "Reconnecting":
+		return "正在自动重连"
+	case "NeedsLogin":
+		return "需要配对"
+	case "NeedsMachineAuth":
+		return "等待批准"
+	case "NoState":
+		return "尚未连接"
+	default:
+		return state
+	}
+}
+
+func desktopPathLabel(path string) string {
+	switch path {
+	case "direct":
+		return "直连"
+	case "vps":
+		return "通过 VPS"
+	case "relay":
+		return "其他中继"
+	case "offline":
+		return "离线"
+	case "idle":
+		return "待测量"
+	default:
+		return "待确认"
+	}
+}
+
+func healthLabel(up bool) string {
+	if up {
+		return "正常"
+	}
+	return "不可用"
+}

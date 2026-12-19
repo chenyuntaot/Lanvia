@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!lanvia-server
+!Caddyfile
+!Caddy-LICENSE
+!downloads/
+!downloads/**

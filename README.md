@@ -1,0 +1,354 @@
+# Lanvia
+
+Lanvia 是一个自托管的私有设备网络。你可以在自己的公网 Linux 服务器上运行服务端，再把 macOS、Windows、Linux 桌面端或 Linux 命令行客户端加入同一个网络。
+
+Lanvia 为每台已配对设备分配固定的私有 IPv4 地址。设备之间优先尝试 UDP 直连，直连失败时通过同一台 VPS 中继加密流量。加入网络后，可以使用设备的 Lanvia IP 进行 SSH、远程开发和其他 TCP 连接。
+
+项目不依赖 Tailscale 或其他第三方组网控制面。服务端、管理后台、设备配对、直连探测和中继都包含在本项目中。
+
+## 功能
+
+- 自托管 Docker 服务端
+- 管理后台登录、设备配对、恢复配对和设备删除
+- 固定私有 IPv4 地址
+- UDP 直连探测和 HTTPS WebSocket 中继
+- macOS 菜单栏应用
+- Windows 通知区域应用
+- Linux 桌面应用
+- Linux 命令行客户端和 systemd 开机自启
+- 客户端与管理后台统一展示拓扑、延迟、连接路径、版本和最后在线时间
+- 断网恢复后继续使用原有配对凭据和固定 IP
+- amd64 和 arm64 Linux 客户端与服务端镜像
+
+## 工作方式
+
+每台设备只需要与 Lanvia 服务端建立控制连接。服务端负责设备登记、固定地址分配、端点发现和状态同步。两台设备能互相访问时，业务流量走 UDP 直连。无法直连时，客户端通过服务端转发加密数据包。
+
+服务端默认使用 `10.231.240.0/24` 作为 Lanvia 网络，最多支持 64 台设备。公网服务器只承载控制流量、发现流量和无法直连时的中继流量。
+
+## 快速开始
+
+### 1. 准备公网 Linux 服务器
+
+准备一台可以从公网访问并安装 Docker Engine 的 Linux 服务器。建议使用域名，示例域名使用 `lanvia.example.com`，请替换成你自己的域名。
+
+开放以下入站端口：
+
+| 端口 | 用途 |
+| --- | --- |
+| TCP 80 | HTTP 跳转和证书签发验证。显式使用 HTTPS 80 端口时也承载后台和中继。 |
+| TCP 443 | 默认 HTTPS 入口。 |
+| UDP 3478 | UDP 端点发现和直连探测。 |
+
+确认服务器架构：
+
+```sh
+uname -m
+sudo docker version
+```
+
+### 2. 获取服务端镜像
+
+你可以从 GitHub Actions 构建产物中下载 `lanvia-image-linux-amd64.tar.gz` 或 `lanvia-image-linux-arm64.tar.gz`，也可以在源码环境中自行构建。
+
+源码构建需要 Go 1.26、Docker、curl、shasum、tar、zip、unzip 和 zstd。运行下面的命令会生成客户端、服务端和 Docker 镜像构建目录：
+
+```sh
+LANVIA_SERVER_URL= sh scripts/release.sh
+sh scripts/image.sh amd64
+```
+
+ARM64 服务器使用：
+
+```sh
+sh scripts/image.sh arm64
+```
+
+构建产物位于 `dist/`。将对应的 `lanvia-image-linux-*.tar.gz` 上传到服务器，然后导入：
+
+```sh
+sudo docker load -i lanvia-image-linux-amd64.tar.gz
+sudo docker image ls lanvia-server
+```
+
+### 3. 设置管理员密码
+
+服务端初始用户名是 `admin`。密码由部署者自行设置，不要把密码写入仓库或镜像。
+
+```sh
+mkdir -p "$HOME/lanvia"
+cd "$HOME/lanvia"
+sudo -v
+read -rsp '设置初始管理员密码：' lanvia_password
+printf '\n'
+printf '%s\n' "$lanvia_password" | sudo sh -c 'umask 077; cat > .admin-password'
+unset lanvia_password
+sudo chmod 600 .admin-password
+```
+
+### 4. 启动服务端
+
+下面的命令适用于默认 HTTPS 端口 443。将 `lanvia.example.com` 替换为你的域名或公网 IPv4 地址，将镜像标签替换为实际导入的版本。
+
+```sh
+sudo docker run -d \
+  --name lanvia \
+  --restart unless-stopped \
+  --read-only \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  -e ABILO_DOMAIN=lanvia.example.com \
+  -p 80:8081 \
+  -p 443:8443 \
+  -p 3478:3478/udp \
+  -v lanvia-data:/data \
+  -v lanvia-certificates:/certificates \
+  --mount type=bind,src="$PWD/.admin-password",dst=/run/secrets/lanvia-admin,readonly \
+  lanvia-server:0.5.5
+```
+
+如果你希望使用 HTTPS 80 端口，使用项目中的 `deploy/compose.port80.yml` 作为参考，并将外部 TCP 80 映射到容器的 8082 端口。服务端会根据 `ABILO_DOMAIN` 申请和续签证书。
+
+检查服务状态：
+
+```sh
+sudo docker ps --filter name=lanvia
+sudo docker logs --tail 100 lanvia
+curl --fail --silent --show-error -o /dev/null -w '%{http_code}\n' https://lanvia.example.com/healthz
+```
+
+健康检查成功时输出 `204`。登录 `https://lanvia.example.com/`，使用 `admin` 和刚设置的密码进入管理后台。登录后可以修改管理员账号和密码。
+
+### 5. 生成配对码
+
+在管理后台打开「设备配对」，复制服务器地址和配对码。每台设备单独生成配对码。配对码只能使用一次，过期后需要重新生成。
+
+配对成功后，客户端会保存设备凭据。断网恢复、应用重启或系统重启时会继续使用原配对凭据，不会创建新的设备记录。
+
+## 客户端使用
+
+管理后台的「客户端下载」会列出当前服务端镜像内置的安装包。客户端下载地址由服务端自动生成，不需要把服务器地址写入源码或安装包。
+
+### macOS
+
+1. 下载并解压 `Lanvia-macOS.zip`。
+2. 将 `Lanvia.app` 拖到「应用程序」后打开。
+3. 按「网络权限」引导打开 macOS 设置，完成系统授权。
+4. 在「配对设备」中填写服务器地址和配对码。配对码输入框支持 `⌘V`，也可以点击「粘贴」。
+5. 连接成功后，设备列表会显示固定 IP、路径、延迟和最后在线时间。
+
+关闭窗口不会退出应用。Lanvia 会继续运行在菜单栏。要结束连接，请从菜单栏选择「退出 Lanvia」。
+
+如果希望通过 SSH 连接到这台 Mac，请在「系统设置 → 通用 → 共享」中打开「远程登录」。
+
+### Windows
+
+1. 根据系统架构下载 x64 或 ARM64 压缩包。
+2. 解压后运行 `Lanvia.exe`，并保持 `wintun.dll` 与程序位于同一目录。
+3. 按「网络权限」引导完成 Windows 用户账户控制授权。
+4. 输入服务器地址和配对码完成配对。
+
+关闭窗口后，Lanvia 会继续运行在通知区域。需要退出时，从通知区域菜单选择「退出 Lanvia」。Windows 桌面版需要 Microsoft Edge WebView2 Runtime。
+
+如果希望通过 SSH 连接到 Windows，请以管理员身份打开 PowerShell：
+
+```powershell
+Start-Service sshd
+Set-Service -Name sshd -StartupType Automatic
+```
+
+### Linux 桌面版
+
+Linux 桌面版提供 Debian 系 DEB、RPM 和 Arch PKG.TAR.ZST 包。DEB 与 RPM 同时提供 amd64 和 arm64，Arch 包提供 amd64。
+
+```sh
+# Debian / Ubuntu
+sudo apt install ./lanvia-desktop-linux-amd64.deb
+
+# Fedora
+sudo dnf install ./lanvia-desktop-linux-amd64.rpm
+
+# openSUSE
+sudo zypper install ./lanvia-desktop-linux-amd64.rpm
+
+# Arch Linux
+sudo pacman -U ./lanvia-desktop-linux-amd64.pkg.tar.zst
+```
+
+从应用启动器打开 Lanvia，按权限引导授权。桌面包会安装 `lanvia-agent` 并配置开机自启。常用检查命令：
+
+```sh
+systemctl status lanvia-agent
+sudo systemctl enable --now lanvia-agent
+```
+
+关闭窗口后应用继续在后台运行。已配对的设备会沿用原来的凭据和固定 IP。
+
+### Linux 命令行
+
+Linux 命令行版适合服务器、无桌面环境和远程开发主机。先安装 `iproute2`、CA 证书和 SSH 客户端：
+
+```sh
+# Debian / Ubuntu
+sudo apt install iproute2 openssh-client ca-certificates
+
+# Fedora
+sudo dnf install iproute openssh-clients ca-certificates
+
+# openSUSE
+sudo zypper install iproute2 openssh-clients ca-certificates
+
+# Arch Linux
+sudo pacman -S iproute2 openssh ca-certificates
+```
+
+解压并安装客户端：
+
+```sh
+tar -xzf lanvia-linux-amd64.tar.gz
+cd lanvia-linux-amd64
+sudo install -m 0755 lanvia /usr/local/bin/lanvia
+```
+
+在管理后台生成配对码，再执行：
+
+```sh
+sudo lanvia join "https://lanvia.example.com" -
+```
+
+看到提示后粘贴配对码并按回车。配对凭据默认保存在 `/var/lib/abilo/standalone.json`。如果你使用自定义配置路径，可以设置 `LANVIA_CONFIG`，命令行和 systemd 服务必须使用同一个路径。
+
+安装开机自启服务：
+
+```sh
+sudo install -m 0644 lanvia-agent.service /etc/systemd/system/lanvia-agent.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now lanvia-agent.service
+systemctl is-enabled lanvia-agent.service
+systemctl is-active lanvia-agent.service
+sudo lanvia status
+```
+
+常用命令：
+
+| 命令 | 用途 |
+| --- | --- |
+| `sudo lanvia status` | 查看本机固定 IP、在线状态和设备信息 |
+| `sudo lanvia connect` | 使用已保存凭据重新连接 |
+| `sudo lanvia disconnect` | 断开连接但保留配对凭据 |
+| `sudo systemctl restart lanvia-agent` | 重启后台服务 |
+| `sudo journalctl -u lanvia-agent -n 50 --no-pager` | 查看服务日志 |
+
+如果要让其他设备 SSH 进入这台 Linux：
+
+```sh
+sudo apt install openssh-server
+sudo systemctl enable --now ssh.service
+sudo ss -lntp
+```
+
+默认 SSH 端口是 22。如果使用其他端口，在客户端执行：
+
+```sh
+sudo lanvia ssh-port 2222
+```
+
+如果启用了 UFW，请允许 Lanvia 私有网段访问 SSH 端口：
+
+```sh
+sudo ufw allow in on <lanvia-interface> from 10.231.240.0/24 to any port 22 proto tcp
+```
+
+## 通过 SSH 连接设备
+
+先在目标设备上启用 SSH，然后在发起连接的设备上执行：
+
+```sh
+ssh -p <ssh-port> <system-user>@<lanvia-ip>
+```
+
+`<lanvia-ip>` 从管理后台或客户端设备列表复制，例如 `10.231.240.12`。目标设备的 SSH 服务、防火墙和登录账号仍由操作系统负责管理。
+
+Windows PowerShell 示例：
+
+```powershell
+ssh -p 22 user@10.231.240.12
+```
+
+完成 SSH 连接后，可以将同一组主机地址、端口和用户名配置到 VS Code Remote SSH 或其他远程开发工具。
+
+## 断网恢复和设备恢复
+
+客户端会在本地保存配对凭据。网络恢复后，客户端会自动重新连接，并继续使用原固定 IP。手动执行 `disconnect` 后，需要使用 `connect` 恢复连接。
+
+如果本地凭据丢失，在管理后台「设备」页找到原设备记录，选择「恢复配对」，再使用生成的恢复配对码。恢复后原设备记录和固定 IP 会保留，旧凭据会失效。
+
+## 升级和备份
+
+升级前备份以下内容：
+
+- 管理员密码文件
+- `/data` 数据卷
+- `/certificates` 证书卷
+
+导入新镜像后，停止并删除旧容器，再使用相同的卷和密码文件启动新容器。不要删除数据卷，否则设备记录、管理员账号和固定 IP 会丢失。
+
+## 从源码构建
+
+本地构建完整发布包：
+
+```sh
+LANVIA_SERVER_URL= sh scripts/release.sh
+```
+
+生成服务端 Docker 镜像：
+
+```sh
+sh scripts/image.sh amd64
+sh scripts/image.sh arm64
+```
+
+运行测试：
+
+```sh
+node --test internal/topology/map.test.mjs
+go test ./...
+```
+
+## GitHub Actions 构建
+
+仓库内的 `.github/workflows/release.yml` 会在推送 `v*` 标签或手动触发时构建发布产物。构建流程使用空的 `LANVIA_SERVER_URL`，不会把任何个人服务器地址写入客户端、镜像、文档或发布包。
+
+发布流程会构建：
+
+- Linux amd64 和 arm64 命令行包
+- Linux amd64 和 arm64 桌面包
+- Windows amd64 和 arm64 压缩包
+- macOS 通用应用包
+- Linux amd64 和 arm64 服务端镜像归档
+
+创建发布版本：
+
+```sh
+git tag v0.5.5
+git push origin v0.5.5
+```
+
+也可以在 GitHub Actions 页面手动运行工作流。构建产物会上传到 Actions artifact。推送标签时，工作流会创建 GitHub Release 并附加产物。
+
+## 项目结构
+
+```text
+cmd/lanvia-server/       服务端、管理后台 API、配对和中继
+cmd/lanvia/              macOS、Windows、Linux 客户端和 CLI
+internal/topology/       客户端与后台共用的拓扑图
+internal/dashboard/      管理后台页面和 Markdown 文档
+internal/tunnel/         UDP 直连、探测和数据通道
+deploy/                  Docker、Caddy 和 Compose 配置
+packaging/               Linux、macOS 和 Windows 打包资源
+scripts/                 发布包和镜像构建脚本
+```
+
+## 许可证
+
+Lanvia 使用 MIT License 发布，详见 [LICENSE](LICENSE)。Caddy、WireGuard 相关组件和其他依赖分别遵循各自的许可证。

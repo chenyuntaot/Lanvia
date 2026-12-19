@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+    if ! getent group lanvia >/dev/null; then
+        addgroup --system lanvia
+    fi
+    deb-systemd-helper enable lanvia-agent.service >/dev/null
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        deb-systemd-invoke restart lanvia-agent.service
+    fi
+fi

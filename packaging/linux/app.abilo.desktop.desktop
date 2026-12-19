@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Lanvia
+Comment=Connect to your Lanvia private network
+Exec=/usr/bin/lanvia-desktop
+Icon=app.abilo.desktop
+Terminal=false
+Categories=Network;

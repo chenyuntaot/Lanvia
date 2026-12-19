@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Lanvia</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="/topology/map.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img width="34" height="34" src="lanvia-icon.png" alt=""><strong>Lanvia</strong></div>
+    <div class="top-actions">
+      <span class="status" id="local-status"><i></i><span>正在读取</span></span>
+      <button class="button icon-button" id="refresh" type="button" aria-label="刷新" title="刷新" data-icon="refresh"></button>
+      <button class="button icon-button" id="settings" type="button" aria-label="连接设置" title="连接设置" data-icon="settings"></button>
+      <button class="button primary" id="connect" type="button" disabled><span data-icon="power"></span><span id="connect-label">配对设备</span></button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="inventory" aria-label="客户端导航">
+      <button class="inventory-nav" id="show-overview" type="button" aria-current="page"><span data-icon="grid"></span>总览</button>
+      <button class="inventory-nav" id="toggle-devices" type="button" aria-controls="device-inventory" aria-expanded="true"><span data-icon="devices"></span>网络设备<span class="inventory-chevron" data-icon="chevron"></span></button>
+      <div class="device-inventory" id="device-inventory">
+        <label class="search"><span data-icon="search"></span><input type="search" id="device-search" placeholder="搜索设备或 IP" aria-label="搜索设备或 IP"></label>
+        <div class="segments" role="group" aria-label="筛选设备">
+          <button data-filter="all" type="button" aria-pressed="true">全部</button>
+          <button data-filter="online" type="button" aria-pressed="false">在线</button>
+          <button data-filter="offline" type="button" aria-pressed="false">离线</button>
+        </div>
+        <div class="device-list" id="device-list"></div>
+        <p class="empty-list" id="device-empty" hidden></p>
+      </div>
+      <button class="inventory-nav" id="show-pairing" type="button"><span data-icon="settings"></span>配对设置</button>
+      <div class="inventory-footer">
+        <button class="server-summary" id="show-server" type="button">
+          <span class="device-icon" data-icon="server"></span>
+          <span class="server-summary-label"><strong>服务器</strong><span id="server-summary">等待设备配对</span></span>
+          <span data-icon="chevron"></span>
+        </button>
+        <span class="app-version" id="app-version">Lanvia</span>
+      </div>
+    </aside>
+
+    <main>
+      <section class="permission-banner" id="permission-banner" aria-labelledby="permission-banner-title" hidden>
+        <div><strong id="permission-banner-title">需要网络权限</strong><p id="permission-banner-message"></p></div>
+        <button class="button" data-open-permission type="button">查看权限</button>
+      </section>
+      <p class="inline-error error-panel" id="local-error" hidden></p>
+      <section id="overview" aria-labelledby="overview-title">
+        <h1 id="overview-title">连接概览</h1>
+        <dl class="metrics overview-metrics">
+          <div><dt>在线设备</dt><dd><strong id="online-count">—</strong><small id="total-count"></small></dd></div>
+          <div><dt>直连链路</dt><dd><strong id="direct-count">—</strong><small>条</small></dd></div>
+          <div><dt>VPS 中继</dt><dd><strong id="relay-count">—</strong><small>条</small></dd></div>
+          <div><dt>最低延迟</dt><dd><strong id="minimum-latency">—</strong><small id="latency-unit" hidden>ms</small></dd></div>
+        </dl>
+      </section>
+      <div class="topology" id="network-topology" hidden></div>
+      <div class="empty-detail" id="detail-empty" hidden>
+        <span class="device-icon large-icon" data-icon="devices"></span>
+        <p id="detail-empty-message"></p>
+      </div>
+      <section class="detail" id="detail" aria-labelledby="detail-title" hidden>
+        <header class="detail-heading">
+          <span class="device-icon large-icon" id="detail-icon" data-icon="devices"></span>
+          <div><h2 id="detail-title"></h2><p id="detail-local" hidden>本机</p></div>
+          <span class="status" id="detail-status"><i></i><span></span></span>
+        </header>
+        <dl class="metrics detail-metrics">
+          <div><dt>固定 IP</dt><dd class="ip-field"><code id="detail-ip"></code><button class="button icon-button" id="copy-ip" type="button" aria-label="复制固定 IP" title="复制固定 IP" data-icon="copy"></button></dd></div>
+          <div><dt>SSH 端口</dt><dd><code id="detail-port"></code></dd></div>
+          <div><dt>客户端版本</dt><dd><code id="detail-version"></code></dd></div>
+          <div><dt>最后在线</dt><dd id="detail-last-seen"></dd></div>
+        </dl>
+        <section class="panel route-card" aria-labelledby="route-title">
+          <header><h3 id="route-title">连接路径</h3><div class="route-status"><span class="status" id="detail-path"><i></i><span></span></span><code id="detail-latency"></code></div></header>
+          <div class="route-map" id="route-map"></div>
+          <details id="detail-links" hidden><summary>设备的其他连接</summary><pre id="links-list"></pre></details>
+        </section>
+        <section class="ssh-box" id="ssh-box" aria-labelledby="ssh-title" hidden>
+          <header><span data-icon="terminal"></span><h3 id="ssh-title">SSH 命令</h3></header>
+          <div class="ssh-command"><span aria-hidden="true">$</span><code id="ssh-command"></code><button class="button icon-button" id="copy-ssh" type="button" aria-label="复制 SSH 命令" title="复制 SSH 命令" data-icon="copy"></button></div>
+        </section>
+        <footer class="detail-actions">
+          <button class="button" id="rename-device" type="button" hidden><span data-icon="edit"></span>重命名</button>
+          <button class="button danger" id="remove-device" type="button" hidden>删除设备</button>
+        </footer>
+      </section>
+      <section class="panel settings-page" id="server-page" aria-labelledby="server-title" hidden>
+        <header class="dialog-heading"><h2 id="server-title">服务器状态</h2><span class="status" id="service-status"><i></i><span></span></span></header>
+        <p class="server-address" id="server-address"></p>
+        <dl class="metrics server-metrics">
+          <div><dt>服务端版本</dt><dd id="server-version"></dd></div>
+          <div><dt>VPS 中继</dt><dd id="server-relay"></dd></div>
+          <div><dt>运行时间</dt><dd id="server-uptime"></dd></div>
+        </dl>
+        <p class="inline-error" id="server-error" hidden></p>
+      </section>
+
+      <section class="panel settings-page" id="settings-page" aria-labelledby="settings-title" hidden>
+        <h2 id="settings-title">配对设置</h2>
+        <form id="pair-form">
+          <label for="server-input">服务器地址</label>
+          <input id="server-input" type="text" inputmode="url" placeholder="https://lanvia.example.com" autocomplete="url" spellcheck="false" required>
+          <label for="pair-code">配对码</label>
+          <div class="input-action"><input id="pair-code" type="password" autocomplete="off" spellcheck="false" placeholder="从管理后台复制配对码"><button class="button" id="paste" type="button">粘贴</button></div>
+          <p class="field-help">已有配对时，同一服务器可留空并使用已保存的凭据。</p>
+          <label for="ssh-port">SSH 端口</label>
+          <input class="port-input" id="ssh-port" type="number" min="1" max="65535" required value="22">
+          <p class="inline-error" id="settings-error" role="status" hidden></p>
+          <div class="form-actions">
+            <button class="button" type="button" id="save-port" disabled>仅保存端口</button>
+            <button class="button primary" type="submit" id="pair" disabled>配对并连接</button>
+          </div>
+        </form>
+        <div class="settings-footer"><button class="button" type="button" data-open-permission><span data-icon="shield"></span>网络权限</button><button class="button danger" id="quit" type="button">退出应用</button></div>
+      </section>
+    </main>
+  </div>
+
+  <p class="notice" id="notice" role="status" hidden></p>
+
+  <dialog id="permission-dialog" aria-labelledby="permission-title">
+    <h2 id="permission-title">网络权限</h2>
+    <p id="permission-description"></p>
+    <p class="dialog-message" id="permission-message" role="status" hidden></p>
+    <div class="form-actions">
+      <button class="button" id="permission-settings" type="button" hidden>打开本地网络设置</button>
+      <button class="button" type="button" data-close>关闭</button>
+      <button class="button primary" id="authorize" type="button">继续授权</button>
+    </div>
+  </dialog>
+
+  <dialog id="device-dialog" aria-labelledby="device-dialog-title">
+    <h2 id="device-dialog-title"></h2>
+    <p id="selected-device"></p>
+    <form id="device-form">
+      <div id="rename-fields" hidden><label for="device-name">设备名称</label><input id="device-name" type="text" maxlength="128"></div>
+      <div id="auth-fields" hidden>
+        <label for="admin-name">管理员账号</label><input id="admin-name" type="text" autocomplete="username">
+        <label for="admin-password">管理员密码</label><input id="admin-password" type="password" autocomplete="current-password">
+      </div>
+      <p class="inline-error" id="device-message" role="status" hidden></p>
+      <div class="form-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" id="device-submit" type="submit">保存名称</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="quit-dialog" aria-labelledby="quit-title">
+    <h2 id="quit-title">退出 Lanvia</h2>
+    <p id="quit-message">退出应用会关闭本机连接。</p>
+    <div class="form-actions"><button class="button" type="button" data-close>取消</button><button class="button danger" id="confirm-quit" type="button">退出应用</button></div>
+  </dialog>
+</body>
+</html>

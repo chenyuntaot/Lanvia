@@ -1,0 +1,26 @@
+# Keep the deployed project name so Compose reuses the existing named volumes.
+name: abilo
+services:
+  dashboard:
+    build:
+      context: .
+    image: lanvia-server:0.5.5
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.50
+    environment:
+      ABILO_DOMAIN: "${ABILO_DOMAIN:?Set ABILO_DOMAIN in .env}"
+    ports:
+      - "80:8081"
+      - "443:8443"
+      - "3478:3478/udp"
+    volumes:
+      - ./.admin-password:/run/secrets/lanvia-admin:ro
+      - dashboard_state:/data
+      - caddy_data:/certificates
+volumes:
+  dashboard_state:
+  caddy_data:

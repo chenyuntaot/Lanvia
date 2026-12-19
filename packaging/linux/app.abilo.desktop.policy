@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Lanvia</vendor>
+  <action id="app.abilo.desktop.authorize">
+    <description>Grant access to the Lanvia background service</description>
+    <description xml:lang="zh_CN">授予 Lanvia 后台服务访问权限</description>
+    <message>Administrator authentication is required to authorize the Lanvia desktop app for this user.</message>
+    <message xml:lang="zh_CN">请验证管理员身份，以允许当前用户使用 Lanvia 桌面应用。</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/lanvia</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">desktop-authorize</annotate>
+  </action>
+</policyconfig>

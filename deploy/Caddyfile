@@ -1,0 +1,23 @@
+{
+	admin off
+	http_port 8081
+	https_port 8443
+	default_sni {$ABILO_DOMAIN}
+	servers {
+		protocols h1 h2
+	}
+}
+
+http://{$ABILO_DOMAIN} {
+	redir https://{$ABILO_DOMAIN}{$ABILO_URL_PORT}{uri} permanent
+}
+
+{$ABILO_DOMAIN} {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+		}
+	}
+	reverse_proxy 127.0.0.1:8080
+}

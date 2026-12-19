@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>登录 · Lanvia</title>
+  <link rel="icon" type="image/png" href="/lanvia-icon.png">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/login.js" defer></script>
+</head>
+<body class="login-page">
+  <main class="login-card card" aria-labelledby="login-title">
+    <div class="login-brand"><img src="/lanvia-icon.png" alt="" width="44" height="44"><strong>Lanvia</strong></div>
+    <h1 id="login-title">登录管理后台</h1>
+    <form id="login-form">
+      <div class="form-field"><label for="username">用户名</label><input id="username" name="username" autocomplete="username" maxlength="64" spellcheck="false" required autofocus></div>
+      <div class="form-field"><label for="password">密码</label><input type="password" id="password" name="password" autocomplete="current-password" required></div>
+      <p class="feedback login-error" id="login-error" role="alert" hidden></p>
+      <button class="button primary" id="login-submit" type="submit">登录</button>
+    </form>
+  </main>
+</body>
+</html>

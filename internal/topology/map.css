@@ -1,0 +1,87 @@
+.topology {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #3a324d;
+  border-radius: 18px;
+  background-color: #171421;
+  background-image: radial-gradient(circle, #aaa0c23e 1px, transparent 1.35px),
+    radial-gradient(ellipse at 50% 46%, #272039 0, transparent 70%);
+  background-size: 16px 16px, 100% 100%;
+}
+.topology-scroll {
+  max-height: 440px;
+  min-height: 265px;
+  overflow: auto;
+  outline-offset: -3px;
+}
+.topology-graph { display: block; overflow: hidden; margin-inline: auto; }
+.topology-zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #453951;
+  border-radius: 11px;
+  background: #1a1725;
+}
+.topology-zoom button {
+  display: grid;
+  place-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: #2c263d;
+  color: #e0d5f9;
+  font: 18px system-ui, sans-serif;
+}
+.topology-zoom button:hover:not(:disabled) { background: #403457; }
+.topology-zoom button:disabled { opacity: .4; }
+.topology-node { outline: none; }
+.topology-node[role="button"] { cursor: pointer; }
+.topology-node-card { fill: #242034; stroke: #5b4b74; stroke-width: 1.4; }
+.topology-node:is(:hover, :focus-visible, .selected) > .topology-node-card { stroke: #c5b2fb; stroke-width: 2; }
+.topology-node.server > .topology-node-card { fill: #302443; stroke: #a98de1; }
+.topology-node.offline > .topology-node-card { fill: #201d2a; stroke: #635970; }
+.topology-node.current > .topology-node-card { stroke: #a1e8c0; stroke-width: 2; }
+.topology-glyph { fill: none; stroke: #c5b2fb; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.topology-node-name { fill: #f3f1fa; font-size: 13px; font-weight: 690; }
+.topology-node-ip, .topology-latency { fill: #c3bbd4; font: 11px "IBM Plex Mono", ui-monospace, monospace; }
+.topology-node-status { fill: #a1e8c0; font-size: 10.5px; font-weight: 650; }
+.topology-node.offline :is(.topology-node-name, .topology-node-status, .topology-node-ip) { fill: #a69eb5; }
+.topology-node.current .topology-glyph { stroke: #a1e8c0; }
+.topology-node:focus-visible > .topology-node-card { stroke: #f2e9ff; stroke-width: 3; }
+.topology-ring { fill: none; stroke: #c5b2fb; stroke-width: 1.5; stroke-dasharray: 5 5; pointer-events: none; }
+.topology-node.current .topology-ring { stroke: #a1e8c0; }
+.topology-node.selected .topology-ring { animation: topology-pulse 1.6s ease-in-out infinite; }
+.topology-edge, .topology-flow { fill: none; stroke-linecap: round; }
+.topology-edge.control { stroke: #a38ac8; stroke-width: 1.5; stroke-dasharray: 4 7; opacity: .5; }
+.topology-edge.direct { stroke: #91deb7; stroke-width: 2; opacity: .8; }
+.topology-edge.relay { stroke: #c6a7fa; stroke-width: 2; stroke-dasharray: 6 6; opacity: .85; }
+.topology-graph.dense .topology-edge:not(.active) { opacity: .24; }
+.topology-flow { stroke-width: 3.2; stroke-dasharray: 3 17; animation: topology-flow 1s linear infinite; }
+.topology-flow.direct { stroke: #d0ffe9; }
+.topology-flow.relay { stroke: #eedbff; }
+.topology-flow.reverse { animation-direction: reverse; }
+.topology-latency {
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-weight: 750;
+  paint-order: stroke;
+  stroke: #181420;
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.topology-latency.low { fill: #a1e8c0; }
+.topology-latency.medium { fill: #f5d37c; }
+.topology-latency.high { fill: #ffaaa9; }
+@keyframes topology-flow { to { stroke-dashoffset: -20; } }
+@keyframes topology-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; stroke-dashoffset: -16; } }
+@media (prefers-reduced-motion: reduce) {
+  .topology-flow, .topology-node.selected .topology-ring { animation: none; }
+}
