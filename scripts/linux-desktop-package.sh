@@ -52,12 +52,13 @@ rpm)
     install -d "$stage/usr/lib/sysusers.d"
     install -m 0644 packaging/linux/lanvia.sysusers.conf "$stage/usr/lib/sysusers.d/lanvia.conf"
     workdir=$(pwd -P)
+    stage_abs=$(cd "$stage" && pwd -P)
     if command -v rpmbuild >/dev/null 2>&1; then
         rpmbuild -bb --target "$rpm_arch" \
-            --define "_topdir $stage/rpmbuild" \
+            --define "_topdir $stage_abs/rpmbuild" \
             --define "_build_id_links none" --define "__strip /bin/true" \
             --define "lanvia_version $version" \
-            --define "lanvia_payload $stage" \
+            --define "lanvia_payload $stage_abs" \
             --define "lanvia_hooks $workdir/packaging/linux" \
             "$workdir/packaging/linux/rpm/lanvia-desktop.spec"
     else
