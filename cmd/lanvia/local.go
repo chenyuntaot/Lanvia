@@ -117,6 +117,11 @@ func (a app) serveLAN(ctx context.Context) {
 		a.setLANError(err)
 		return
 	}
+	certPin, err := lan.CertificatePin(cert)
+	if err != nil {
+		a.setLANError(err)
+		return
+	}
 	go func() { a.setLANError(lan.Serve(ctx, cert, a.acceptLocalPair)) }()
 	a.setLANError(a.local.discovery.Run(ctx, func() lan.Advertisement {
 		config, err := a.localConfig()
@@ -129,7 +134,7 @@ func (a app) serveLAN(ctx context.Context) {
 		}
 		id, _ := localPeerAddress(public)
 		return lan.Advertisement{
-			ID: id, Name: config.Name, Version: clientVersion,
+			ID: id, Name: config.Name, Version: clientVersion, CertPin: certPin,
 			CodeReady: config.Pairing.UsedBy == "" && time.Now().Before(config.Pairing.Expires),
 		}
 	}))
@@ -215,7 +220,7 @@ func (a app) acceptLocalPair(request lan.PairRequest, source netip.Addr) (lan.Pa
 	return lan.PairResponse{Identity: info, ProbeKey: peer.ProbeKey}, nil
 }
 
-func (a app) localPair(ctx context.Context, address netip.Addr, targetID, code string) error {
+func (a app) localPair(ctx context.Context, address netip.Addr, targetID, certPin, code string) error {
 	a.local.mu.Lock()
 	if a.local.pairing {
 		a.local.mu.Unlock()
@@ -243,7 +248,7 @@ func (a app) localPair(ctx context.Context, address netip.Addr, targetID, code s
 	if err != nil {
 		return err
 	}
-	response, err := lan.Pair(ctx, address, strings.TrimSpace(code), info)
+	response, err := lan.Pair(ctx, address, strings.TrimSpace(code), certPin, info)
 	if err != nil {
 		return err
 	}

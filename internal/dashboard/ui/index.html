@@ -91,7 +91,7 @@
 
       <section data-page="pairing" hidden>
         <div class="page-heading">
-          <div><h1 id="pairing-title">设备配对</h1><p id="pairing-description">在 Lanvia 客户端中填入服务器地址和一次性配对码。</p></div>
+          <div><h1 id="pairing-title">设备配对</h1><p id="pairing-description">在 Lanvia 客户端中填入服务器地址和 6 位数字配对码。</p></div>
           <button class="button" id="pairing-new" type="button" hidden>配对新设备</button>
         </div>
         <article class="card form-card">
@@ -101,7 +101,7 @@
           </div>
           <div class="form-field">
             <label>一次性配对码</label>
-            <p id="pairing-help">每个配对码可配对一台设备，15 分钟后失效。</p>
+            <p id="pairing-help">每个 6 位数字配对码可配对一台设备，15 分钟后失效。</p>
             <button class="button primary" id="generate-pairing" type="button" disabled>生成配对码</button>
             <div id="pairing-result" hidden>
               <div class="input-row"><input id="pairing-code" aria-label="配对码" class="mono" readonly><button class="button" type="button" id="copy-code">复制配对码</button></div>

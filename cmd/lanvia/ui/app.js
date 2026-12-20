@@ -109,6 +109,7 @@ function changeButtons() {
   $("refresh").disabled = Boolean(pending);
   $("autostart").disabled = !snapshot || busy;
   $("check-updates").disabled = !snapshot || busy || checkingUpdates;
+  $("mode-switch").disabled = !snapshot || busy || (!snapshot.configured && !snapshot.lanPaired);
 }
 
 function renderPermissions(data) {
@@ -140,6 +141,11 @@ function render(data) {
   const canToggle = (data.localMode ? data.lanPaired : data.configured) && data.state !== "NeedsLogin";
   status($("local-status"), data.stateLabel, tone);
   text("connect-label", canToggle ? (joining ? "断开连接" : "重新连接") : "配对设备");
+  const localMode = Boolean(data.localMode);
+  $("mode-switch").dataset.mode = localMode ? "local" : "server";
+  $("mode-label").textContent = localMode ? "局域网" : "中继";
+  $("mode-switch").setAttribute("aria-label", `当前连接模式：${localMode ? "局域网直连" : "中继服务器"}，点击切换`);
+  $("mode-switch").title = `当前：${localMode ? "局域网直连" : "中继服务器"}，点击切换`;
   optionalText("local-error", data.localError);
   text("server-address", data.server || "—");
   const service = data.serviceInfo;
@@ -209,7 +215,19 @@ function renderLocal(data) {
     button.disabled = !device.codeReady;
     button.dataset.localId = device.id;
     button.dataset.localAddress = device.address;
-    row.append(tile, label, online, button);
+    const actions = el("div", "", "local-device-actions");
+    actions.append(button);
+    if (device.paired) {
+      const remove = el("button", "", "button icon-button");
+      remove.type = "button";
+      remove.dataset.localRemove = device.id;
+      remove.dataset.localId = device.id;
+      remove.setAttribute("aria-label", `删除 ${device.name || "局域网设备"}`);
+      remove.title = "删除已配对设备";
+      remove.innerHTML = icon("trash", 15);
+      actions.append(remove);
+    }
+    row.append(tile, label, online, actions);
     return row;
   }));
   if (focusedID) [...list.querySelectorAll("[data-local-id]")]
@@ -586,6 +604,22 @@ $("activate-lan").addEventListener("click", async () => {
 $("activate-server").addEventListener("click", async () => {
   if (await update({ action: "server-connect" }, "正在连接服务器")) showPage("overview");
 });
+$("mode-switch").addEventListener("click", async () => {
+  if (!snapshot || busy) return;
+  if (snapshot.localMode) {
+    if (!snapshot.configured) {
+      showPage("settings");
+      return;
+    }
+    if (await update({ action: "server-connect" }, "正在切换到中继服务器")) showPage("overview");
+    return;
+  }
+  if (!snapshot.lanPaired) {
+    showPage("local");
+    return;
+  }
+  if (await update({ action: "local-connect" }, "正在切换到局域网直连")) showPage("overview");
+});
 $("settings").addEventListener("click", () => showPage("settings"));
 $("toggle-devices").addEventListener("click", () => {
   const inventory = $("device-inventory");
@@ -602,6 +636,11 @@ $("generate-local-code").addEventListener("click", async () => {
 });
 $("copy-local-code").addEventListener("click", () => copy(snapshot?.localPairCode, "已复制局域网配对码"));
 $("local-device-list").addEventListener("click", (event) => {
+  const remove = event.target.closest("[data-local-remove]");
+  if (remove && !busy) {
+    update({ action: "local-remove", localId: remove.dataset.localRemove }, "局域网设备已删除");
+    return;
+  }
   const button = event.target.closest("[data-local-address]");
   if (!button || button.disabled || busy) return;
   localPairTarget = {

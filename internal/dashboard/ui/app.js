@@ -392,10 +392,10 @@ function selectPairing(device) {
   $("pairing-title").textContent = device ? "恢复设备配对" : "设备配对";
   $("pairing-description").textContent = device
     ? "为「" + device.name + "」恢复凭据，沿用固定 IP " + device.ips[0] + "。"
-    : "在 Lanvia 客户端中填入服务器地址和一次性配对码。";
+    : "在 Lanvia 客户端中填入服务器地址和 6 位数字配对码。";
   $("pairing-help").textContent = device
-    ? "用新版客户端输入恢复配对码。成功后旧设备凭据失效，配对码 15 分钟后失效。"
-    : "每个配对码可配对一台设备，15 分钟后失效。";
+    ? "用新版客户端输入 6 位数字恢复配对码。成功后旧设备凭据失效，配对码 15 分钟后失效。"
+    : "每个 6 位数字配对码可配对一台设备，15 分钟后失效。";
   $("pairing-new").hidden = !device;
   $("generate-pairing").textContent = device ? "生成恢复配对码" : "生成配对码";
   location.hash = "pairing";

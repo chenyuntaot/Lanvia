@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/base64"
-	"encoding/hex"
 	"net/netip"
 	"testing"
 
@@ -17,11 +15,7 @@ func TestLocalPairKeepsServerIdentityAndIsRetryable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(code[len("LV1-"):])
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret := hex.EncodeToString(raw[:32])
+	secret := code
 
 	peer, _ := testIdentity(t, "https://lanvia.example.test")
 	peer.local = &localRuntime{discovery: lan.NewDiscovery()}

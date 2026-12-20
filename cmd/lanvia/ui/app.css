@@ -49,6 +49,11 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .button:hover:not(:disabled) { background: #2a253a; }
 .button.primary { background: var(--accent); border-color: transparent; color: #261947; }
 .button.primary:hover:not(:disabled) { background: #dbccff; }
+.mode-switch { min-height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); color: var(--muted); font-size: 11px; font-weight: 700; }
+.mode-switch:hover:not(:disabled) { color: var(--text); background: #2a253a; }
+.mode-switch[data-mode="local"] { color: var(--green); border-color: #39624f; background: #1d302b; }
+.mode-switch[data-mode="server"] { color: #dfc5ff; border-color: #514369; background: #2b2340; }
+.mode-switch:disabled { cursor: default; opacity: .45; }
 .button.danger { color: var(--error); }
 .button.primary.danger { background: #5c3044; color: #ffe2e8; }
 .button.primary.danger:hover:not(:disabled) { background: #773951; }
@@ -144,6 +149,8 @@ main { min-height: 0; min-width: 0; overflow: auto; padding: 25px; background: r
 .local-device-label strong { font-size: 12px; }
 .local-device-label code { color: var(--muted); font-size: 10px; }
 .local-device-row .button { min-height: 31px; padding-inline: 9px; font-size: 11px; }
+.local-device-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+.local-device-actions .icon-button { width: 29px; height: 29px; }
 .settings-page .server-address { margin-top: 10px; overflow-wrap: anywhere; }
 .settings-card { margin-top: 16px; padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: #1a1726; }
 .settings-card > header { display: grid; gap: 4px; margin-bottom: 2px; }

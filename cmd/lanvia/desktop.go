@@ -59,6 +59,7 @@ type localDevice struct {
 	Address   string `json:"address"`
 	Version   string `json:"version"`
 	CodeReady bool   `json:"codeReady"`
+	CertPin   string `json:"certPin,omitempty"`
 	Paired    bool   `json:"paired"`
 }
 
@@ -96,7 +97,7 @@ func (a app) desktopAction(life context.Context, input desktopRequest) error {
 		}
 		for _, candidate := range a.local.discovery.Candidates() {
 			if candidate.ID == input.LocalID && candidate.Address == address {
-				return a.localPair(ctx, address, input.LocalID, input.LocalCode)
+				return a.localPair(ctx, address, input.LocalID, candidate.CertPin, input.LocalCode)
 			}
 		}
 		return errors.New("未发现该设备，请确认对方仍在线")
@@ -187,7 +188,7 @@ func (a app) desktopStatus(life context.Context) desktopSnapshot {
 			}
 			snapshot.LocalDevices = append(snapshot.LocalDevices, localDevice{
 				ID: candidate.ID, Name: candidate.Name, Address: candidate.Address.String(),
-				Version: candidate.Version, CodeReady: candidate.CodeReady,
+				Version: candidate.Version, CertPin: candidate.CertPin, CodeReady: candidate.CodeReady,
 				Paired: slices.ContainsFunc(local.Peers, func(peer client.LocalPeer) bool { return peer.ID == candidate.ID }),
 			})
 		}

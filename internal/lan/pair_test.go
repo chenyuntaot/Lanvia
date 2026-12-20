@@ -11,7 +11,7 @@ import (
 	"lanvia/internal/protocol"
 )
 
-func TestPairRequiresCertificateFromCode(t *testing.T) {
+func TestPairUsesSixDigitCodeAndCertificatePin(t *testing.T) {
 	newCertificate := func() tls.Certificate {
 		t.Helper()
 		seed, err := protocol.NewSecret()
@@ -29,7 +29,11 @@ func TestPairRequiresCertificateFromCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wrongCode, _, err := NewCode(newCertificate())
+	wrongPin, err := CertificatePin(newCertificate())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := CertificatePin(cert)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,10 +62,10 @@ func TestPairRequiresCertificateFromCode(t *testing.T) {
 		})
 	}()
 	endpoint := netip.MustParseAddrPort(listener.Addr().String())
-	if _, err := pairAt(ctx, endpoint, wrongCode, Identity{Name: "Laptop"}); err == nil {
+	if _, err := pairAt(ctx, endpoint, code, wrongPin, Identity{Name: "Laptop"}); err == nil {
 		t.Fatal("pairing with an unrelated certificate succeeded")
 	}
-	response, err := pairAt(ctx, endpoint, code, Identity{Name: "Laptop"})
+	response, err := pairAt(ctx, endpoint, code, pin, Identity{Name: "Laptop"})
 	if err != nil || response.Identity.Name != "Workstation" || received.Load() != 1 {
 		t.Fatalf("pairing failed: response = %+v, err = %v, requests = %d", response, err, received.Load())
 	}

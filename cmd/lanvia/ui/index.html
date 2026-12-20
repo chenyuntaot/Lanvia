@@ -17,6 +17,7 @@
       <span class="status" id="local-status"><i></i><span>正在读取</span></span>
       <button class="button icon-button" id="refresh" type="button" aria-label="刷新" title="刷新" data-icon="refresh"></button>
       <button class="button icon-button" id="settings" type="button" aria-label="设置" title="设置" data-icon="settings"></button>
+      <button class="mode-switch" id="mode-switch" type="button" aria-label="切换连接模式" title="切换连接模式"><span data-icon="wifi"></span><span id="mode-label">中继</span></button>
       <button class="button primary" id="connect" type="button" disabled><span data-icon="power"></span><span id="connect-label">配对设备</span></button>
     </div>
   </header>
@@ -131,7 +132,7 @@
         <p class="inline-error" id="lan-error" role="status" hidden></p>
         <div class="local-actions"><button class="button" id="activate-lan" type="button" hidden>切换到局域网</button><span id="lan-switch-note" hidden>已保存的服务器配对会保留。</span></div>
         <section class="settings-card local-code-card" aria-labelledby="local-code-title">
-          <header><h3 id="local-code-title">本机配对码</h3><p>将配对码交给对方设备，限一台设备使用，15 分钟内有效。</p></header>
+          <header><h3 id="local-code-title">本机配对码</h3><p>将 6 位数字配对码交给对方设备，限一台设备使用，15 分钟内有效。</p></header>
           <div class="local-code-value"><code id="local-pair-code">点击生成配对码</code><button class="button icon-button" id="copy-local-code" type="button" aria-label="复制配对码" title="复制配对码" data-icon="copy" disabled></button></div>
           <div class="form-actions"><button class="button primary" id="generate-local-code" type="button">生成配对码</button></div>
         </section>
@@ -151,7 +152,7 @@
             <label for="server-input">服务器地址</label>
             <input id="server-input" type="text" inputmode="url" placeholder="输入自托管服务器地址" autocomplete="url" spellcheck="false" required>
             <label for="pair-code">配对码</label>
-            <div class="input-action"><input id="pair-code" type="password" autocomplete="off" spellcheck="false" placeholder="从管理后台复制配对码"><button class="button" id="paste" type="button">粘贴</button></div>
+            <div class="input-action"><input id="pair-code" type="password" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false" placeholder="输入 6 位数字配对码"><button class="button" id="paste" type="button">粘贴</button></div>
             <p class="field-help">已有配对时，同一服务器可留空并使用已保存的凭据。</p>
             <label for="ssh-port">SSH 端口</label>
             <input class="port-input" id="ssh-port" type="number" min="1" max="65535" required value="22">
@@ -229,7 +230,7 @@
     <p id="local-pair-device"></p>
     <form id="local-pair-form">
       <label for="local-code-input">对方设备配对码</label>
-      <div class="input-action"><input id="local-code-input" type="password" autocomplete="off" spellcheck="false" placeholder="输入对方客户端生成的配对码" required><button class="button" id="local-paste" type="button">粘贴</button></div>
+      <div class="input-action"><input id="local-code-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" spellcheck="false" placeholder="输入对方生成的 6 位数字配对码" required><button class="button" id="local-paste" type="button">粘贴</button></div>
       <p class="inline-error" id="local-pair-message" role="status" hidden></p>
       <div class="form-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" id="local-pair-submit" type="submit">配对并连接</button></div>
     </form>

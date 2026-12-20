@@ -11,6 +11,7 @@ const paths = {
   shield: '<path d="M12 3 4 6v5c0 5 3.5 8 8 10 4.5-2 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
   terminal: '<path d="m5 7 5 5-5 5m8 0h6"/>',
   edit: '<path d="m15 5 4 4M4 20l4-.5L20 7a2.8 2.8 0 0 0-4-4L4.5 15Z"/>',
+  trash: '<path d="M4 7h16m-10 4v6m4-6v6M9 7V4h6v3m-9 0 1 14h10l1-14"/>',
   power: '<path d="M12 3v9m4.8-6.8a8 8 0 1 1-9.6 0"/>',
   refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 6M4 12l3 6a7 7 0 0 0 11-2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 10v6m0-9h.01"/>',

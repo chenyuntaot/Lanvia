@@ -21,6 +21,7 @@ type Advertisement struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Version   string `json:"version"`
+	CertPin   string `json:"certPin,omitempty"`
 	CodeReady bool   `json:"codeReady"`
 }
 

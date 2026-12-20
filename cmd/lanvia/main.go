@@ -329,7 +329,7 @@ func run(args []string) error {
 		}
 		pair, done := context.WithTimeout(life, 12*time.Second)
 		defer done()
-		return a.localPair(pair, address, "", code)
+		return a.localPair(pair, address, "", "", code)
 	case len(args) == 1 && args[0] == "local-connect":
 		return a.setLANConnection(true, true)
 	case len(args) == 1 && args[0] == "server-connect":

@@ -3,6 +3,8 @@ package protocol
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
+	"math/big"
 	"net/netip"
 	"strings"
 	"time"
@@ -33,7 +35,24 @@ const (
 )
 
 func ValidPairingCode(code string) bool {
-	return ValidSecret(strings.TrimPrefix(code, RecoveryPrefix))
+	code = strings.TrimPrefix(code, RecoveryPrefix)
+	if len(code) == 6 {
+		for _, char := range code {
+			if char < '0' || char > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	return ValidSecret(code)
+}
+
+func NewPairingCode() (string, error) {
+	value, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%06d", value.Int64()), nil
 }
 
 func ValidDeviceName(name string) bool {

@@ -119,7 +119,7 @@ func (s *store) checkpoint() error {
 }
 
 func (s *store) issue(deviceID uint64) (pairingCode, error) {
-	code, err := protocol.NewSecret()
+	code, err := protocol.NewPairingCode()
 	if err != nil {
 		return pairingCode{}, err
 	}
@@ -146,7 +146,6 @@ func (s *store) issue(deviceID uint64) (pairingCode, error) {
 		if replace == "" {
 			return pairingCode{}, errMissingRecoveryDevice
 		}
-		code = protocol.RecoveryPrefix + code
 	}
 	s.codes[digest(code)] = pairingGrant{expires: expires, replace: replace}
 	return pairingCode{Code: code, ExpiresAt: expires}, nil
