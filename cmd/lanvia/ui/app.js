@@ -27,6 +27,10 @@ let noticeTimeout;
 let deviceEditor;
 let lastList = "";
 let lastDetail = "";
+let selectedRelay;
+let lastRelayList = "";
+let checkingUpdates = false;
+let releaseURL = "";
 const drawTopology = mountTopology($("network-topology"), selectDevice);
 
 function text(id, value) {
@@ -83,7 +87,10 @@ function changeButtons() {
   $("pair").disabled = !snapshot || busy || locked;
   $("save-port").disabled = !snapshot?.configured || busy || locked;
   $("device-submit").disabled = busy;
+  $("remove-relay").disabled = busy || !snapshot?.configured;
   $("refresh").disabled = Boolean(pending);
+  $("autostart").disabled = !snapshot || busy;
+  $("check-updates").disabled = !snapshot || busy || checkingUpdates;
 }
 
 function renderPermissions(data) {
@@ -126,6 +133,8 @@ function render(data) {
   text("server-summary", service?.control ? `${duration(service.uptimeSec)} · v${service.version}` : serviceLabel);
   optionalText("server-error", data.serviceError);
   text("app-version", `Lanvia v${data.version}`);
+  text("about-version", `v${data.version}`);
+  $("autostart").checked = Boolean(data.autostart);
   if (changedIdentity && (document.activeElement !== $("server-input") || !$("server-input").value)) {
     $("server-input").value = data.server || "";
   }
@@ -134,7 +143,12 @@ function render(data) {
     page = "overview";
     selectedKey = undefined;
   }
+  if (!data.configured && page === "relay") {
+    page = "overview";
+    selectedRelay = undefined;
+  }
   renderPermissions(data);
+  renderRelays();
   renderDevices();
   changeButtons();
 
@@ -221,6 +235,43 @@ function deviceButton(row) {
   return control;
 }
 
+function relayServers() {
+  if (!snapshot?.server) return [];
+  return [{
+    id: snapshot.server,
+    address: snapshot.server,
+    name: new URL(snapshot.server).hostname,
+    online: Boolean(snapshot.serviceInfo?.control && !snapshot.serviceError),
+  }];
+}
+
+function relayButton(row) {
+  const control = el("button", "", "relay-row");
+  control.type = "button";
+  control.dataset.relay = row.id;
+  control.setAttribute("aria-pressed", String(page === "relay" && selectedRelay === row.id));
+  const tile = el("span", "", "device-icon");
+  tile.dataset.tone = row.online ? "relay" : "idle";
+  tile.innerHTML = icon("server", 16);
+  const label = el("span", "", "relay-label");
+  label.append(el("strong", row.name), el("code", row.address));
+  const connection = el("span", "", "row-status");
+  connection.dataset.tone = row.online ? "relay" : "idle";
+  connection.append(el("i"), el("span", row.online ? "在线" : "离线"));
+  control.append(tile, label, connection);
+  return control;
+}
+
+function renderRelays() {
+  const rows = relayServers();
+  const renderKey = JSON.stringify([page === "relay" ? selectedRelay : null, rows]);
+  if (renderKey !== lastRelayList) {
+    lastRelayList = renderKey;
+    $("relay-list").replaceChildren(...rows.map(relayButton));
+  }
+  optionalText("relay-empty", rows.length ? "" : "尚未配置中继服务器");
+}
+
 function deviceRows() {
   const rows = (snapshot?.rows || []).map((row) => row.local ? {
     ...row, reportedOnline: row.online, online: snapshot.state === "Running", state: snapshot.stateLabel,
@@ -283,11 +334,13 @@ function renderDevices() {
   $("detail").hidden = page !== "device";
   $("settings-page").hidden = page !== "settings";
   $("server-page").hidden = page !== "server";
-  for (const [id, target] of [["show-overview", "overview"], ["show-pairing", "settings"], ["show-server", "server"]]) {
+  $("relay-page").hidden = page !== "relay";
+  $("about-page").hidden = page !== "about";
+  for (const [id, target] of [["show-overview", "overview"], ["show-pairing", "settings"], ["show-about", "about"], ["show-server", "server"], ["toggle-relays", "relay"]]) {
     if (page === target) $(id).setAttribute("aria-current", "page");
     else $(id).removeAttribute("aria-current");
   }
-  $("network-topology").hidden = !["overview", "device"].includes(page) || !snapshot;
+  $("network-topology").hidden = !["overview", "device", "relay"].includes(page) || !snapshot;
   const noDevices = page === "overview" && !rows.length;
   $("detail-empty").hidden = !noDevices;
   text("detail-empty-message", !snapshot ? "正在读取设备…" : snapshot.serviceError ? "暂时无法读取设备" :
@@ -302,7 +355,8 @@ function renderDevices() {
     text("minimum-latency", graph.minimum ?? "—");
     $("latency-unit").hidden = graph.minimum === null;
     drawTopology(graph, {
-      name: "Lanvia VPS", ips: snapshot.server ? [snapshot.server.replace(/^https?:\/\//, "")] : [],
+      name: page === "relay" ? (relayServers()[0]?.name || "中继服务器") : "Lanvia VPS",
+      ips: snapshot.server ? [snapshot.server.replace(/^https?:\/\//, "")] : [],
       online: Boolean(snapshot.serviceInfo?.control),
       status: snapshot.serviceInfo?.control ? "在线" : snapshot.serviceError ? "暂不可用" : snapshot.service,
     }, page === "device" ? selectedKey : "");
@@ -312,6 +366,20 @@ function renderDevices() {
     if (detailKey !== lastDetail) {
       lastDetail = detailKey;
       renderDetail(selectedRow);
+    }
+  }
+  if (page === "relay") {
+    const relay = relayServers().find((item) => item.id === selectedRelay) || relayServers()[0];
+    if (relay) {
+      selectedRelay = relay.id;
+      const service = snapshot.serviceInfo;
+      text("relay-title", relay.name);
+      text("relay-address", relay.address);
+      status($("relay-status"), relay.online ? "在线" : snapshot.serviceError ? "不可用" : "离线", relay.online ? "good" : "bad");
+      text("relay-version", service?.version ? `v${service.version}` : "—");
+      text("relay-control", service?.control ? "正常" : "不可用");
+      text("relay-uptime", service ? duration(service.uptimeSec) : "—");
+      optionalText("relay-error", snapshot.serviceError);
     }
   }
 }
@@ -331,6 +399,11 @@ function showPage(next) {
 function selectDevice(key) {
   selectedKey = key;
   showPage("device");
+}
+
+function selectRelay(key) {
+  selectedRelay = key;
+  showPage("relay");
 }
 
 function routeNode(name, glyph) {
@@ -430,6 +503,10 @@ $("device-list").addEventListener("click", (event) => {
   if (!control) return;
   selectDevice(control.dataset.device);
 });
+$("relay-list").addEventListener("click", (event) => {
+  const control = event.target.closest("[data-relay]");
+  if (control) selectRelay(control.dataset.relay);
+});
 $("copy-ip").addEventListener("click", () => copy(selectedRow?.address.trim().split(/\s+/)[0], "已复制固定 IP"));
 $("copy-ssh").addEventListener("click", () => copy($("ssh-command").textContent, "已复制 SSH 命令"));
 $("rename-device").addEventListener("click", () => editDevice("rename", selectedRow));
@@ -437,11 +514,17 @@ $("remove-device").addEventListener("click", () => editDevice("remove", selected
 $("show-overview").addEventListener("click", () => showPage("overview"));
 $("show-server").addEventListener("click", () => showPage("server"));
 $("show-pairing").addEventListener("click", () => showPage("settings"));
+$("show-about").addEventListener("click", () => showPage("about"));
 $("settings").addEventListener("click", () => showPage("settings"));
 $("toggle-devices").addEventListener("click", () => {
   const inventory = $("device-inventory");
   inventory.hidden = !inventory.hidden;
   $("toggle-devices").setAttribute("aria-expanded", String(!inventory.hidden));
+});
+$("toggle-relays").addEventListener("click", () => {
+  const inventory = $("relay-inventory");
+  inventory.hidden = !inventory.hidden;
+  $("toggle-relays").setAttribute("aria-expanded", String(!inventory.hidden));
 });
 $("connect").addEventListener("click", () => {
   if (snapshot?.permission && snapshot.platform !== "darwin") {
@@ -468,6 +551,12 @@ $("save-port").addEventListener("click", async () => {
   optionalText("settings-error", "");
   if (await update({ action: "ssh-port", sshPort: Number($("ssh-port").value) }, "SSH 端口已保存")) {
     if (page === "settings") showPage("overview");
+  }
+});
+$("autostart").addEventListener("change", async () => {
+  const enabled = $("autostart").checked;
+  if (!(await update({ action: "autostart", enabled }, enabled ? "已开启开机自启动" : "已关闭开机自启动"))) {
+    $("autostart").checked = Boolean(snapshot?.autostart);
   }
 });
 $("paste").addEventListener("click", async () => {
@@ -515,6 +604,43 @@ $("device-form").addEventListener("submit", async (event) => {
     username: $("admin-name").value, password: $("admin-password").value,
   }, action === "rename" ? "设备名称已保存" : "已删除设备记录");
   if (success) $("device-dialog").close();
+});
+$("remove-relay").addEventListener("click", () => {
+  if (snapshot?.configured) $("relay-dialog").showModal();
+});
+$("confirm-remove-relay").addEventListener("click", async () => {
+  if (await update({ action: "remove-relay" }, "中继服务器已删除")) {
+    $("relay-dialog").close();
+    showPage("overview");
+  }
+});
+async function checkForUpdates() {
+  if (checkingUpdates) return;
+  checkingUpdates = true;
+  changeButtons();
+  text("update-status", "正在检查最新版本…");
+  $("open-release").hidden = true;
+  releaseURL = "";
+  try {
+    const result = await call("CheckForUpdates");
+    if (result.available) {
+      releaseURL = result.url;
+      text("update-status", `发现新版本 ${result.latest}，当前版本为 ${result.current}`);
+      $("open-release").hidden = !releaseURL;
+    } else {
+      text("update-status", `当前已是最新版本 ${result.current}`);
+    }
+  } catch (error) {
+    text("update-status", `检查更新失败：${errorMessage(error)}`);
+  } finally {
+    checkingUpdates = false;
+    changeButtons();
+  }
+}
+$("check-updates").addEventListener("click", checkForUpdates);
+$("open-github").addEventListener("click", () => call("OpenURL", $("github-url").textContent).catch((error) => showNotice(errorMessage(error), "bad")));
+$("open-release").addEventListener("click", () => {
+  if (releaseURL) call("OpenURL", releaseURL).catch((error) => showNotice(errorMessage(error), "bad"));
 });
 $("quit").addEventListener("click", () => $("quit-dialog").showModal());
 $("confirm-quit").addEventListener("click", () => call("Quit"));

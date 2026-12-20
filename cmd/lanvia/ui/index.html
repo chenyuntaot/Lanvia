@@ -16,7 +16,7 @@
     <div class="top-actions">
       <span class="status" id="local-status"><i></i><span>正在读取</span></span>
       <button class="button icon-button" id="refresh" type="button" aria-label="刷新" title="刷新" data-icon="refresh"></button>
-      <button class="button icon-button" id="settings" type="button" aria-label="连接设置" title="连接设置" data-icon="settings"></button>
+      <button class="button icon-button" id="settings" type="button" aria-label="设置" title="设置" data-icon="settings"></button>
       <button class="button primary" id="connect" type="button" disabled><span data-icon="power"></span><span id="connect-label">配对设备</span></button>
     </div>
   </header>
@@ -35,7 +35,13 @@
         <div class="device-list" id="device-list"></div>
         <p class="empty-list" id="device-empty" hidden></p>
       </div>
-      <button class="inventory-nav" id="show-pairing" type="button"><span data-icon="settings"></span>配对设置</button>
+      <button class="inventory-nav" id="toggle-relays" type="button" aria-controls="relay-inventory" aria-expanded="true"><span data-icon="server"></span>中继服务器<span class="inventory-chevron" data-icon="chevron"></span></button>
+      <div class="relay-inventory" id="relay-inventory">
+        <div class="relay-list" id="relay-list"></div>
+        <p class="empty-list" id="relay-empty" hidden></p>
+      </div>
+      <button class="inventory-nav" id="show-pairing" type="button"><span data-icon="settings"></span>设置</button>
+      <button class="inventory-nav" id="show-about" type="button"><span data-icon="info"></span>关于</button>
       <div class="inventory-footer">
         <button class="server-summary" id="show-server" type="button">
           <span class="device-icon" data-icon="server"></span>
@@ -105,16 +111,31 @@
         <p class="inline-error" id="server-error" hidden></p>
       </section>
 
+      <section class="panel relay-page" id="relay-page" aria-labelledby="relay-title" hidden>
+        <header class="dialog-heading"><div><h2 id="relay-title">中继服务器</h2><p class="server-address" id="relay-address"></p></div><span class="status" id="relay-status"><i></i><span></span></span></header>
+        <dl class="metrics server-metrics">
+          <div><dt>服务端版本</dt><dd id="relay-version"></dd></div>
+          <div><dt>控制服务</dt><dd id="relay-control"></dd></div>
+          <div><dt>运行时间</dt><dd id="relay-uptime"></dd></div>
+        </dl>
+        <p class="inline-error" id="relay-error" hidden></p>
+        <footer class="detail-actions"><button class="button danger" id="remove-relay" type="button">清除当前服务器</button></footer>
+      </section>
+
       <section class="panel settings-page" id="settings-page" aria-labelledby="settings-title" hidden>
-        <h2 id="settings-title">配对设置</h2>
+        <h2 id="settings-title">设置</h2>
         <form id="pair-form">
           <label for="server-input">服务器地址</label>
-          <input id="server-input" type="text" inputmode="url" placeholder="https://lanvia.example.com" autocomplete="url" spellcheck="false" required>
+          <input id="server-input" type="text" inputmode="url" placeholder="输入自托管服务器地址" autocomplete="url" spellcheck="false" required>
           <label for="pair-code">配对码</label>
           <div class="input-action"><input id="pair-code" type="password" autocomplete="off" spellcheck="false" placeholder="从管理后台复制配对码"><button class="button" id="paste" type="button">粘贴</button></div>
           <p class="field-help">已有配对时，同一服务器可留空并使用已保存的凭据。</p>
           <label for="ssh-port">SSH 端口</label>
           <input class="port-input" id="ssh-port" type="number" min="1" max="65535" required value="22">
+          <label class="setting-toggle" for="autostart">
+            <span><strong>开机自启动</strong><small>登录系统后自动启动 Lanvia 并保持网络连接</small></span>
+            <input id="autostart" type="checkbox">
+          </label>
           <p class="inline-error" id="settings-error" role="status" hidden></p>
           <div class="form-actions">
             <button class="button" type="button" id="save-port" disabled>仅保存端口</button>
@@ -122,6 +143,23 @@
           </div>
         </form>
         <div class="settings-footer"><button class="button" type="button" data-open-permission><span data-icon="shield"></span>网络权限</button><button class="button danger" id="quit" type="button">退出应用</button></div>
+      </section>
+
+      <section class="panel about-page" id="about-page" aria-labelledby="about-title" hidden>
+        <div class="about-hero">
+          <img src="lanvia-icon.png" width="78" height="78" alt="Lanvia 应用图标">
+          <div><h2 id="about-title">Lanvia</h2><p>跨平台私有网络客户端</p></div>
+        </div>
+        <dl class="metrics about-metrics">
+          <div><dt>应用版本</dt><dd id="about-version">—</dd></div>
+          <div><dt>开源项目</dt><dd><code id="github-url">https://github.com/chenyuntaot/Lanvia</code></dd></div>
+        </dl>
+        <div class="about-actions">
+          <button class="button" id="open-github" type="button"><span data-icon="github"></span>打开 GitHub</button>
+          <button class="button primary" id="check-updates" type="button">检查更新</button>
+        </div>
+        <p class="update-status" id="update-status" role="status"></p>
+        <button class="button primary" id="open-release" type="button" hidden>打开新版本下载页</button>
       </section>
     </main>
   </div>
@@ -151,6 +189,12 @@
       <p class="inline-error" id="device-message" role="status" hidden></p>
       <div class="form-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" id="device-submit" type="submit">保存名称</button></div>
     </form>
+  </dialog>
+
+  <dialog id="relay-dialog" aria-labelledby="relay-dialog-title">
+    <h2 id="relay-dialog-title">清除当前服务器</h2>
+    <p id="relay-dialog-message">清除后，本机将断开此服务器并删除本地配对信息，之后可以配对新的服务器。</p>
+    <div class="form-actions"><button class="button" type="button" data-close>取消</button><button class="button danger" id="confirm-remove-relay" type="button">清除服务器</button></div>
   </dialog>
 
   <dialog id="quit-dialog" aria-labelledby="quit-title">

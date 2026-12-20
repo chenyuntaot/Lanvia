@@ -37,12 +37,17 @@ type DesktopService struct {
 }
 
 func (s *DesktopService) Snapshot(ctx context.Context) desktopView {
-	return desktopView{s.snapshot(ctx), runtime.GOOS, clientVersion}
+	snapshot := s.snapshot(ctx)
+	snapshot.Autostart = autostartEnabled()
+	return desktopView{snapshot, runtime.GOOS, clientVersion}
 }
 
 func (s *DesktopService) Apply(ctx context.Context, request desktopRequest) error {
 	s.changes.Lock()
 	defer s.changes.Unlock()
+	if request.Action == "autostart" {
+		return setAutostart(request.Enabled)
+	}
 	return s.apply(ctx, request)
 }
 

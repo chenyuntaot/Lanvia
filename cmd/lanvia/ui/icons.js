@@ -11,7 +11,9 @@ const paths = {
   terminal: '<path d="m5 7 5 5-5 5m8 0h6"/>',
   edit: '<path d="m15 5 4 4M4 20l4-.5L20 7a2.8 2.8 0 0 0-4-4L4.5 15Z"/>',
   power: '<path d="M12 3v9m4.8-6.8a8 8 0 1 1-9.6 0"/>',
-  refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 6M4 12l3 6a7 7 0 0 0 11-2"/>'
+  refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 6M4 12l3 6a7 7 0 0 0 11-2"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 10v6m0-9h.01"/>',
+  github: '<path d="M15 22v-3.9c.04-1.1-.34-1.92-.96-2.6 3.18-.36 6.52-1.56 6.52-7.04 0-1.56-.55-2.84-1.45-3.84.14-.36.63-1.82-.14-3.78 0 0-1.18-.38-3.87 1.46a13.4 13.4 0 0 0-7.05 0C5.35.46 4.17.84 4.17.84c-.77 1.96-.28 3.42-.14 3.78a5.53 5.53 0 0 0-1.45 3.84c0 5.46 3.33 6.68 6.5 7.05-.4.44-.76 1.1-.88 2.14-.79.36-2.8.97-4.03-1.16-.26-.45-1.03-1.65-2.11-1.7-1.14-.02-.07.64-.07.64.76.35 1.29 1.72 1.29 1.72.68 2.03 3.9 1.35 4.9 1.03V22"/>'
 };
 export function icon(name, size = 18) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;

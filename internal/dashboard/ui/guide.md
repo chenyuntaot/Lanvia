@@ -114,7 +114,7 @@ sudo test -s .admin-password && sudo chmod 600 .admin-password
         -e "ABILO_DOMAIN=${lanvia_host%%:*}" "$@" -p 3478:3478/udp \
         -v lanvia-data:/data -v lanvia-certificates:/certificates \
         --mount "type=bind,src=$PWD/.admin-password,dst=/run/secrets/lanvia-admin,readonly" \
-        lanvia-server:0.5.9
+        lanvia-server:0.6.0
 )
 ```
 

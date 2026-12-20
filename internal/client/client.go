@@ -69,6 +69,15 @@ func LoadConfig(path string) (Config, error) {
 	if err := json.Unmarshal(data, &config); err != nil {
 		return Config{}, err
 	}
+	if config.Server == "" && config.Token == "" && config.PrivateKey == "" && !config.IP.IsValid() {
+		if config.SSHPort == 0 {
+			config.SSHPort = 22
+		}
+		if !ValidPort(config.SSHPort) {
+			return Config{}, errors.New("Lanvia 本地配置无效")
+		}
+		return config, nil
+	}
 	config.Server, err = ServerURL(config.Server)
 	if err != nil {
 		return Config{}, err

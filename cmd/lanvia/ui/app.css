@@ -73,6 +73,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .inventory-chevron { margin-left: auto; }
 .inventory-nav[aria-expanded="true"] .inventory-chevron { transform: rotate(90deg); }
 .device-inventory { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.relay-inventory { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .search { display: flex; gap: 8px; min-height: 37px; align-items: center; padding: 0 10px; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
 .search input { width: 100%; min-width: 0; padding: 6px 0; border: 0; background: transparent; font-size: 13px; color: var(--text); }
 .search input:focus { outline: 0; }
@@ -83,6 +84,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .segments button:hover { color: var(--text); }
 .segments button[aria-pressed="true"] { color: var(--text); background: #2a253a; border-color: var(--line); }
 .device-list { min-height: 0; display: flex; flex-direction: column; gap: 5px; overflow: auto; padding: 2px; }
+.relay-list { display: flex; flex-direction: column; gap: 5px; padding: 2px; }
 .device-row { width: 100%; flex: none; display: flex; align-items: center; gap: 8px; min-height: 55px; background: transparent; border: 1px solid transparent; border-radius: 13px; padding: 7px; text-align: left; }
 .device-row:hover { background: #232034; }
 .device-row[aria-pressed="true"] { background: #2c2540; border-color: #5a4a75; }
@@ -99,6 +101,15 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .row-status[data-tone="relay"] { color: #dfc5ff; }
 .row-status i { width: 5px; height: 5px; flex-basis: 5px; }
 .empty-list { padding: 8px 4px; font-size: 12px; }
+.relay-row { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 7px; border: 1px solid transparent; border-radius: 11px; color: var(--text); background: transparent; text-align: left; }
+.relay-row:hover { background: #232034; }
+.relay-row[aria-pressed="true"] { background: #2c2540; border-color: #5a4a75; }
+.relay-row .device-icon { width: 31px; height: 31px; border-radius: 9px; }
+.relay-label { min-width: 0; display: grid; gap: 3px; }
+.relay-label strong, .relay-label code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relay-label strong { font-size: 12px; }
+.relay-label code { color: var(--muted); font-size: 10px; }
+.relay-row .row-status { margin-left: auto; }
 .inventory-footer { margin-top: auto; }
 .server-summary { width: 100%; display: flex; align-items: center; gap: 9px; padding: 8px; text-align: left; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); }
 .server-summary:hover { background: #2a253a; }
@@ -116,7 +127,23 @@ main { min-height: 0; min-width: 0; overflow: auto; padding: 25px; background: r
 .overview-metrics > div:nth-child(2) strong { color: var(--green); }
 #network-topology { margin-bottom: 15px; }
 .settings-page { max-width: 650px; padding: 20px; }
+.relay-page { max-width: 650px; padding: 20px; }
 .settings-page .server-address { margin-top: 10px; overflow-wrap: anywhere; }
+.setting-toggle { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 17px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--inset); cursor: pointer; }
+.setting-toggle span { display: grid; gap: 3px; }
+.setting-toggle strong { font-size: 13px; }
+.setting-toggle small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.setting-toggle input { width: 38px; height: 22px; margin: 0; accent-color: #a98bea; }
+.about-page { max-width: 650px; padding: 25px; }
+.about-hero { display: flex; align-items: center; gap: 15px; padding-bottom: 21px; border-bottom: 1px solid var(--line); }
+.about-hero img { border-radius: 19px; box-shadow: 0 10px 28px #0004; }
+.about-hero h2 { font-size: 28px; }
+.about-hero p { margin-top: 4px; font-size: 12px; }
+.about-metrics { grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); margin-top: 18px; }
+.about-metrics dd code { overflow-wrap: anywhere; font-size: 11px; }
+.about-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 17px; }
+.update-status { min-height: 24px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+.about-page > #open-release { margin-top: 2px; }
 .detail { display: grid; align-content: start; gap: 15px; }
 .detail-heading { display: flex; gap: 12px; align-items: center; }
 .detail-identity { min-width: 0; }

@@ -10,11 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"lanvia/internal/client"
 	"lanvia/internal/protocol"
 )
 
 type desktopRequest struct {
 	Action   string `json:"action"`
+	Enabled  bool   `json:"enabled,omitempty"`
 	Server   string `json:"server,omitempty"`
 	Key      string `json:"key,omitempty"`
 	SSHPort  int    `json:"sshPort,omitempty"`
@@ -26,6 +28,7 @@ type desktopRequest struct {
 }
 
 type desktopSnapshot struct {
+	Autostart         bool              `json:"autostart"`
 	Permission        string            `json:"permission,omitempty"`
 	PermissionMessage string            `json:"permissionMessage,omitempty"`
 	Server            string            `json:"server"`
@@ -72,6 +75,15 @@ func (a app) desktopAction(life context.Context, input desktopRequest) error {
 		return a.setConnected(config, input.Action == "connect")
 	case "ssh-port":
 		return a.setPort(input.SSHPort)
+	case "remove-relay":
+		config, err := a.config()
+		if err != nil {
+			return err
+		}
+		if config.Server == "" || config.Token == "" || config.Pending {
+			return errors.New("暂无可删除的中继服务器")
+		}
+		return a.save(client.Config{SSHPort: config.SSHPort})
 	case "rename", "remove":
 		config, err := a.config()
 		if err != nil {
