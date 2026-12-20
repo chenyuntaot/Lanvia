@@ -119,6 +119,10 @@ main { min-height: 0; min-width: 0; overflow: auto; padding: 25px; background: r
 .settings-page .server-address { margin-top: 10px; overflow-wrap: anywhere; }
 .detail { display: grid; align-content: start; gap: 15px; }
 .detail-heading { display: flex; gap: 12px; align-items: center; }
+.detail-identity { min-width: 0; }
+.device-name { display: flex; align-items: center; gap: 7px; }
+.device-name .rename-icon { flex: none; width: 28px; height: 28px; color: var(--muted); border-color: transparent; background: transparent; }
+.rename-icon svg { width: 14px; height: 14px; }
 .large-icon { width: 52px; height: 52px; border-radius: 15px; }
 .detail-heading h2 { font-size: clamp(21px, 2.8vw, 30px); overflow-wrap: anywhere; }
 .detail-heading p { font-size: 12px; margin-top: 3px; }

@@ -28,6 +28,14 @@ function element(tag, text, className) {
   return node;
 }
 
+function editIcon() {
+  const node = document.createElement("span");
+  node.className = "edit-icon";
+  node.setAttribute("aria-hidden", "true");
+  node.innerHTML = '<svg viewBox="0 0 16 16" focusable="false"><path d="m11.7 1.3 3 3L5 14H2v-3zM10.3 2.7l-1 1 3 3 1-1zM8.6 4.4 3.5 9.5V12h2.5l5.1-5.1z"/></svg>';
+  return node;
+}
+
 function message(id, text) {
   $(id).textContent = text;
   $(id).hidden = !text;
@@ -209,9 +217,11 @@ function renderDevices(devices) {
     } else {
       lastSeen.textContent = "—";
     }
-    const rename = element("button", "修改名称", "button");
+    const rename = element("button", "", "button icon-button");
     rename.type = "button";
     rename.setAttribute("aria-label", "修改名称 " + device.name);
+    rename.title = "修改名称";
+    rename.append(editIcon());
     rename.disabled = accountChanged || !device.revision;
     rename.onclick = () => {
       editingDevice = device;
@@ -232,9 +242,13 @@ function renderDevices(devices) {
     recover.disabled = accountChanged;
     recover.onclick = () => selectPairing(device);
     const actions = element("div", "", "device-actions");
-    actions.append(rename, recover, remove);
+    actions.append(recover, remove);
     action.append(actions);
-    row.append(element("td", device.name, "device-title"), address, element("td", String(device.sshPort ?? "—"), "mono"),
+    const identity = element("div", "", "device-name-cell");
+    identity.append(element("span", device.name, "device-title"), rename);
+    const nameCell = element("td", "");
+    nameCell.append(identity);
+    row.append(nameCell, address, element("td", String(device.sshPort ?? "—"), "mono"),
       state, paths, element("td", device.version ?? "—", "mono"), lastSeen, action);
     return row;
   });

@@ -103,7 +103,7 @@ func (s *server) changeDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	actor, admin := tokenHash(r), s.isAdmin(r)
 	if actor == "" && !admin {
-		http.Error(w, "管理员账号或密码不正确", http.StatusUnauthorized)
+		http.Error(w, "请先完成设备配对或登录管理后台", http.StatusUnauthorized)
 		return
 	}
 	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
@@ -123,7 +123,11 @@ func (s *server) changeDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	switch err := s.store.changeDevice(id, actor, admin, remove, change); {
 	case errors.Is(err, errUnauthorized):
-		http.Error(w, "此操作需要管理员账号", http.StatusForbidden)
+		if remove {
+			http.Error(w, "此操作需要管理员账号", http.StatusForbidden)
+		} else {
+			writeUnregistered(w)
+		}
 	case errors.Is(err, errDeviceChanged), errors.Is(err, errDeviceOnline):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case err != nil:

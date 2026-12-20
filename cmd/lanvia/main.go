@@ -312,9 +312,6 @@ func (a app) deviceCommand(ctx context.Context, args []string) error {
 			if input.Action == "remove" && row.Online {
 				return errors.New("该设备仍在线，暂时无法删除")
 			}
-			if input.Action == "rename" && !row.Local && input.Username == "" {
-				return errors.New("修改其他设备需要管理员账号")
-			}
 			break
 		}
 	}
@@ -335,7 +332,7 @@ func (a app) deviceCommand(ctx context.Context, args []string) error {
 }
 
 const usage = `用法：lanvia [join HTTPS_URL CODE_FILE [SSH_PORT] | status | connect | disconnect | ssh-port PORT | agent]
-      lanvia rename ID NAME [ADMIN_USER]
+      lanvia rename ID NAME
       lanvia remove ID ADMIN_USER
 配对时用 - 代替 CODE_FILE，可在终端粘贴配对码后按回车提交。
-指定管理员账号时，通过标准输入传入密码。`
+删除设备时指定管理员账号，并通过标准输入传入密码。`

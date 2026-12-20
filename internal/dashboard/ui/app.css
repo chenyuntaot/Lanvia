@@ -119,6 +119,11 @@ tr:last-child td { border-bottom: 0; }
 td:last-child { text-align: right; }
 td:first-child { min-width: 112px; max-width: 190px; }
 td .button { min-height: 28px; padding: 0 8px; }
+.icon-button { width: 31px; min-width: 31px; padding: 0 !important; }
+.edit-icon { display: grid; place-items: center; width: 15px; height: 15px; }
+.edit-icon svg { width: 15px; height: 15px; fill: currentColor; }
+.device-name-cell { display: flex; align-items: center; gap: 7px; }
+.device-name-cell .icon-button { flex: none; color: var(--muted); border-color: transparent; background: transparent; }
 .device-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .device-table { padding: 8px; }
 .table-scroll { border-radius: 12px; }

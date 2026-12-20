@@ -388,7 +388,7 @@ function renderDetail(row) {
 function editDevice(action, row) {
   deviceEditor = { action, row };
   const rename = action === "rename";
-  const confirm = !rename || !row.local;
+  const confirm = !rename;
   text("device-dialog-title", rename ? "修改设备名称" : "删除离线设备");
   text("selected-device", rename ? `${row.name} · ${row.address || "—"}` :
     `删除 ${row.name} 的记录后，该设备需要重新配对。`);

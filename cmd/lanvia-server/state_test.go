@@ -162,7 +162,8 @@ func TestDeviceMetadataAndMutations(t *testing.T) {
 		}
 	}
 	change(http.MethodPatch, "", "", false, http.StatusUnauthorized)
-	change(http.MethodPatch, otherToken, "", false, http.StatusForbidden)
+	change(http.MethodPatch, strings.Repeat("c", 64), "", false, http.StatusUnauthorized)
+	change(http.MethodPatch, otherToken, "", false, http.StatusNoContent)
 	change(http.MethodPatch, "", "https://another.test", true, http.StatusForbidden)
 	change(http.MethodPatch, token, "", false, http.StatusNoContent)
 	change(http.MethodDelete, token, "", false, http.StatusForbidden)

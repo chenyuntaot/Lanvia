@@ -252,9 +252,6 @@ func (s *store) changeDevice(id uint64, actor string, admin, remove bool, change
 		if device.ID != id {
 			continue
 		}
-		if !admin && token != actor {
-			return errUnauthorized
-		}
 		if digest(device.PublicKey) != change.Revision {
 			return errDeviceChanged
 		}

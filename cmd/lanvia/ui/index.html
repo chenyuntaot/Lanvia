@@ -69,7 +69,10 @@
       <section class="detail" id="detail" aria-labelledby="detail-title" hidden>
         <header class="detail-heading">
           <span class="device-icon large-icon" id="detail-icon" data-icon="devices"></span>
-          <div><h2 id="detail-title"></h2><p id="detail-local" hidden>本机</p></div>
+          <div class="detail-identity">
+            <div class="device-name"><h2 id="detail-title"></h2><button class="button icon-button rename-icon" id="rename-device" type="button" aria-label="修改设备名称" title="修改设备名称" data-icon="edit" hidden></button></div>
+            <p id="detail-local" hidden>本机</p>
+          </div>
           <span class="status" id="detail-status"><i></i><span></span></span>
         </header>
         <dl class="metrics detail-metrics">
@@ -88,7 +91,6 @@
           <div class="ssh-command"><span aria-hidden="true">$</span><code id="ssh-command"></code><button class="button icon-button" id="copy-ssh" type="button" aria-label="复制 SSH 命令" title="复制 SSH 命令" data-icon="copy"></button></div>
         </section>
         <footer class="detail-actions">
-          <button class="button" id="rename-device" type="button" hidden><span data-icon="edit"></span>重命名</button>
           <button class="button danger" id="remove-device" type="button" hidden>删除设备</button>
         </footer>
       </section>

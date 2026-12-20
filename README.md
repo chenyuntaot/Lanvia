@@ -134,7 +134,7 @@ sudo docker run -d \
   -v lanvia-data:/data \
   -v lanvia-certificates:/certificates \
   --mount type=bind,src="$PWD/.admin-password",dst=/run/secrets/lanvia-admin,readonly \
-  lanvia-server:0.5.8
+  lanvia-server:0.5.9
 ```
 
 如果你希望使用 HTTPS 80 端口，使用项目中的 `deploy/compose.port80.yml` 作为参考，并将外部 TCP 80 映射到容器的 8082 端口。服务端会根据 `ABILO_DOMAIN` 申请和续签证书。
@@ -378,8 +378,8 @@ macOS 工作流支持以下 GitHub Actions Secrets：
 创建发布版本：
 
 ```sh
-git tag v0.5.8
-git push origin v0.5.8
+git tag v0.5.9
+git push origin v0.5.9
 ```
 
 也可以在 GitHub Actions 页面手动运行工作流。构建产物会上传到 Actions artifact。推送标签时，工作流会创建 GitHub Release 并附加产物。
