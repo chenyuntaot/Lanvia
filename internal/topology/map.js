@@ -216,7 +216,7 @@ export function mountTopology(host, select) {
     const byID = new Map(nodes.map((device, i) => [device.id, devices[i]]));
     const control = new Map();
     for (const device of nodes) {
-      if (!device.online || !server.online) continue;
+      if (!server?.online || !device.online) continue;
       const line = curve(center, byID.get(device.id), device.id === local ? -14 : 14);
       control.set(device.id, line);
       edge(controlLayer, line, "control");
@@ -244,11 +244,11 @@ export function mountTopology(host, select) {
     for (const [id, active] of relayed) {
       edge(connectionLayer, control.get(id), active ? "relay active" : "relay", active, Boolean(local && id !== local));
     }
-    const occupied = [center, ...devices].map(({ x, y }) => ({ x, y, halfWidth: nodeWidth / 2, halfHeight: nodeHeight / 2 + 4 }));
+    const occupied = (server ? [center] : []).concat(devices).map(({ x, y }) => ({ x, y, halfWidth: nodeWidth / 2, halfHeight: nodeHeight / 2 + 4 }));
     for (const entry of latencyLabels.sort((a, b) => Number(b.active) - Number(a.active))) label(labels, entry, occupied, layout);
-    art.append(controlLayer, connectionLayer, labels,
-      graphNode(server, center, nodeWidth, { server: true }),
-      ...nodes.map((node, i) => graphNode(node, devices[i], nodeWidth, { local, selected, select })));
+    art.append(controlLayer, connectionLayer, labels);
+    if (server) art.append(graphNode(server, center, nodeWidth, { server: true }));
+    art.append(...nodes.map((node, i) => graphNode(node, devices[i], nodeWidth, { local, selected, select })));
 
     const focused = document.activeElement?.dataset.topologyNode;
     scroll.replaceChildren(art);

@@ -30,7 +30,6 @@ let lastDetail = "";
 let selectedRelay;
 let lastRelayList = "";
 let checkingUpdates = false;
-let releaseURL = "";
 const drawTopology = mountTopology($("network-topology"), selectDevice);
 
 function text(id, value) {
@@ -75,6 +74,18 @@ function duration(seconds) {
   if (hours) return `${hours} 小时 ${minutes} 分`;
   if (minutes) return `${minutes} 分钟`;
   return `${Math.max(0, seconds)} 秒`;
+}
+
+function compareVersions(left, right) {
+  const parts = (value) => value.replace(/^v/, "").split("-", 1)[0].split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const a = parts(left);
+  const b = parts(right);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const leftValue = a[index] || 0;
+    const rightValue = b[index] || 0;
+    if (leftValue !== rightValue) return leftValue > rightValue ? 1 : -1;
+  }
+  return 0;
 }
 
 function isConnected(state) {
@@ -314,10 +325,9 @@ function renderDevices() {
     page = "overview";
     selectedKey = undefined;
   }
-  const query = $("device-search").value.trim().toLowerCase();
   const matching = rows.filter((row) => {
     if (deviceFilter !== "all" && row.online !== (deviceFilter === "online")) return false;
-    return `${row.name} ${row.address}${row.local ? " 本机" : ""}`.toLowerCase().includes(query);
+    return true;
   });
   optionalText("device-empty", matching.length ? "" : rows.length ? "没有匹配的设备" :
     snapshot?.serviceError ? "暂时无法读取设备" : snapshot?.configured ? "暂无设备" : "等待设备配对");
@@ -340,7 +350,9 @@ function renderDevices() {
     if (page === target) $(id).setAttribute("aria-current", "page");
     else $(id).removeAttribute("aria-current");
   }
-  $("network-topology").hidden = !["overview", "device", "relay"].includes(page) || !snapshot;
+  const hasLocalDevice = rows.some((row) => row.local);
+  const topologyPage = ["overview", "device", "relay"].includes(page);
+  $("network-topology").hidden = !topologyPage || !snapshot || !hasLocalDevice;
   const noDevices = page === "overview" && !rows.length;
   $("detail-empty").hidden = !noDevices;
   text("detail-empty-message", !snapshot ? "正在读取设备…" : snapshot.serviceError ? "暂时无法读取设备" :
@@ -354,12 +366,13 @@ function renderDevices() {
     text("relay-count", graph.relay);
     text("minimum-latency", graph.minimum ?? "—");
     $("latency-unit").hidden = graph.minimum === null;
-    drawTopology(graph, {
+    const server = snapshot.state === "Running" && snapshot.serviceInfo?.control ? {
       name: page === "relay" ? (relayServers()[0]?.name || "中继服务器") : "Lanvia VPS",
       ips: snapshot.server ? [snapshot.server.replace(/^https?:\/\//, "")] : [],
-      online: Boolean(snapshot.serviceInfo?.control),
-      status: snapshot.serviceInfo?.control ? "在线" : snapshot.serviceError ? "暂不可用" : snapshot.service,
-    }, page === "device" ? selectedKey : "");
+      online: true,
+      status: "在线",
+    } : null;
+    drawTopology(graph, server, page === "device" ? selectedKey : "");
   }
   if (page === "device") {
     const detailKey = JSON.stringify([snapshot.state, selectedRow]);
@@ -497,7 +510,6 @@ for (const control of document.querySelectorAll("[data-filter]")) {
   });
 }
 $("refresh").addEventListener("click", refresh);
-$("device-search").addEventListener("input", renderDevices);
 $("device-list").addEventListener("click", (event) => {
   const control = event.target.closest("[data-device]");
   if (!control) return;
@@ -620,15 +632,21 @@ async function checkForUpdates() {
   changeButtons();
   text("update-status", "正在检查最新版本…");
   $("open-release").hidden = true;
-  releaseURL = "";
   try {
-    const result = await call("CheckForUpdates");
-    if (result.available) {
-      releaseURL = result.url;
-      text("update-status", `发现新版本 ${result.latest}，当前版本为 ${result.current}`);
-      $("open-release").hidden = !releaseURL;
+    const response = await fetch("https://api.github.com/repos/chenyuntaot/Lanvia/releases/latest", {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!response.ok) throw new Error(`GitHub 返回 ${response.status}`);
+    const release = await response.json();
+    const latest = release.tag_name || "";
+    const current = `v${snapshot.version}`;
+    if (!latest) throw new Error("没有可用的正式版本");
+    if (compareVersions(latest, current) > 0) {
+      $("open-release").href = release.html_url || "https://github.com/chenyuntaot/Lanvia/releases/latest";
+      text("update-status", `发现新版本 ${latest}，当前版本为 ${current}`);
+      $("open-release").hidden = false;
     } else {
-      text("update-status", `当前已是最新版本 ${result.current}`);
+      text("update-status", `当前已是最新版本 ${current}`);
     }
   } catch (error) {
     text("update-status", `检查更新失败：${errorMessage(error)}`);
@@ -638,10 +656,6 @@ async function checkForUpdates() {
   }
 }
 $("check-updates").addEventListener("click", checkForUpdates);
-$("open-github").addEventListener("click", () => call("OpenURL", $("github-url").textContent).catch((error) => showNotice(errorMessage(error), "bad")));
-$("open-release").addEventListener("click", () => {
-  if (releaseURL) call("OpenURL", releaseURL).catch((error) => showNotice(errorMessage(error), "bad"));
-});
 $("quit").addEventListener("click", () => $("quit-dialog").showModal());
 $("confirm-quit").addEventListener("click", () => call("Quit"));
 document.addEventListener("visibilitychange", () => {

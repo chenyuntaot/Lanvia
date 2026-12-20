@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
   <title>Lanvia</title>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="/topology/map.css">
@@ -24,21 +24,24 @@
   <div class="workspace">
     <aside class="inventory" aria-label="客户端导航">
       <button class="inventory-nav" id="show-overview" type="button" aria-current="page"><span data-icon="grid"></span>总览</button>
-      <button class="inventory-nav" id="toggle-devices" type="button" aria-controls="device-inventory" aria-expanded="true"><span data-icon="devices"></span>网络设备<span class="inventory-chevron" data-icon="chevron"></span></button>
-      <div class="device-inventory" id="device-inventory">
-        <label class="search"><span data-icon="search"></span><input type="search" id="device-search" placeholder="搜索设备或 IP" aria-label="搜索设备或 IP"></label>
-        <div class="segments" role="group" aria-label="筛选设备">
-          <button data-filter="all" type="button" aria-pressed="true">全部</button>
-          <button data-filter="online" type="button" aria-pressed="false">在线</button>
-          <button data-filter="offline" type="button" aria-pressed="false">离线</button>
+      <div class="inventory-block">
+        <button class="inventory-nav inventory-nav--group" id="toggle-devices" type="button" aria-controls="device-inventory" aria-expanded="true"><span data-icon="devices"></span><span>网络设备</span><span class="inventory-chevron" data-icon="chevron"></span></button>
+        <div class="inventory-children device-inventory" id="device-inventory">
+          <div class="segments" role="group" aria-label="筛选设备">
+            <button data-filter="all" type="button" aria-pressed="true">全部</button>
+            <button data-filter="online" type="button" aria-pressed="false">在线</button>
+            <button data-filter="offline" type="button" aria-pressed="false">离线</button>
+          </div>
+          <div class="device-list" id="device-list"></div>
+          <p class="empty-list" id="device-empty" hidden></p>
         </div>
-        <div class="device-list" id="device-list"></div>
-        <p class="empty-list" id="device-empty" hidden></p>
       </div>
-      <button class="inventory-nav" id="toggle-relays" type="button" aria-controls="relay-inventory" aria-expanded="true"><span data-icon="server"></span>中继服务器<span class="inventory-chevron" data-icon="chevron"></span></button>
-      <div class="relay-inventory" id="relay-inventory">
-        <div class="relay-list" id="relay-list"></div>
-        <p class="empty-list" id="relay-empty" hidden></p>
+      <div class="inventory-block">
+        <button class="inventory-nav inventory-nav--group" id="toggle-relays" type="button" aria-controls="relay-inventory" aria-expanded="true"><span data-icon="server"></span><span>中继服务器</span><span class="inventory-chevron" data-icon="chevron"></span></button>
+        <div class="inventory-children relay-inventory" id="relay-inventory">
+          <div class="relay-list" id="relay-list"></div>
+          <p class="empty-list" id="relay-empty" hidden></p>
+        </div>
       </div>
       <button class="inventory-nav" id="show-pairing" type="button"><span data-icon="settings"></span>设置</button>
       <button class="inventory-nav" id="show-about" type="button"><span data-icon="info"></span>关于</button>
@@ -124,24 +127,30 @@
 
       <section class="panel settings-page" id="settings-page" aria-labelledby="settings-title" hidden>
         <h2 id="settings-title">设置</h2>
-        <form id="pair-form">
-          <label for="server-input">服务器地址</label>
-          <input id="server-input" type="text" inputmode="url" placeholder="输入自托管服务器地址" autocomplete="url" spellcheck="false" required>
-          <label for="pair-code">配对码</label>
-          <div class="input-action"><input id="pair-code" type="password" autocomplete="off" spellcheck="false" placeholder="从管理后台复制配对码"><button class="button" id="paste" type="button">粘贴</button></div>
-          <p class="field-help">已有配对时，同一服务器可留空并使用已保存的凭据。</p>
-          <label for="ssh-port">SSH 端口</label>
-          <input class="port-input" id="ssh-port" type="number" min="1" max="65535" required value="22">
+        <section class="settings-card" aria-labelledby="pairing-card-title">
+          <header><h3 id="pairing-card-title">配对设置</h3><p>管理服务器地址、配对码和 SSH 端口。</p></header>
+          <form id="pair-form">
+            <label for="server-input">服务器地址</label>
+            <input id="server-input" type="text" inputmode="url" placeholder="输入自托管服务器地址" autocomplete="url" spellcheck="false" required>
+            <label for="pair-code">配对码</label>
+            <div class="input-action"><input id="pair-code" type="password" autocomplete="off" spellcheck="false" placeholder="从管理后台复制配对码"><button class="button" id="paste" type="button">粘贴</button></div>
+            <p class="field-help">已有配对时，同一服务器可留空并使用已保存的凭据。</p>
+            <label for="ssh-port">SSH 端口</label>
+            <input class="port-input" id="ssh-port" type="number" min="1" max="65535" required value="22">
+            <p class="inline-error" id="settings-error" role="status" hidden></p>
+            <div class="form-actions">
+              <button class="button" type="button" id="save-port" disabled>仅保存端口</button>
+              <button class="button primary" type="submit" id="pair" disabled>配对并连接</button>
+            </div>
+          </form>
+        </section>
+        <section class="settings-card" aria-labelledby="autostart-card-title">
+          <header><h3 id="autostart-card-title">开机自启动</h3><p>登录系统后自动启动 Lanvia 并保持网络连接。</p></header>
           <label class="setting-toggle" for="autostart">
-            <span><strong>开机自启动</strong><small>登录系统后自动启动 Lanvia 并保持网络连接</small></span>
+            <span><strong>自动启动 Lanvia</strong><small>下次登录系统时自动运行客户端</small></span>
             <input id="autostart" type="checkbox">
           </label>
-          <p class="inline-error" id="settings-error" role="status" hidden></p>
-          <div class="form-actions">
-            <button class="button" type="button" id="save-port" disabled>仅保存端口</button>
-            <button class="button primary" type="submit" id="pair" disabled>配对并连接</button>
-          </div>
-        </form>
+        </section>
         <div class="settings-footer"><button class="button" type="button" data-open-permission><span data-icon="shield"></span>网络权限</button><button class="button danger" id="quit" type="button">退出应用</button></div>
       </section>
 
@@ -155,11 +164,11 @@
           <div><dt>开源项目</dt><dd><code id="github-url">https://github.com/chenyuntaot/Lanvia</code></dd></div>
         </dl>
         <div class="about-actions">
-          <button class="button" id="open-github" type="button"><span data-icon="github"></span>打开 GitHub</button>
+          <a class="button" id="open-github" href="https://github.com/chenyuntaot/Lanvia" target="_blank" rel="noreferrer"><span data-icon="github"></span>打开 GitHub</a>
           <button class="button primary" id="check-updates" type="button">检查更新</button>
         </div>
         <p class="update-status" id="update-status" role="status"></p>
-        <button class="button primary" id="open-release" type="button" hidden>打开新版本下载页</button>
+        <a class="button primary" id="open-release" href="" target="_blank" rel="noreferrer" hidden>打开新版本下载页</a>
       </section>
     </main>
   </div>
