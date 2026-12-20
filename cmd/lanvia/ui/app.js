@@ -1,4 +1,4 @@
-import "/wails/runtime.js";
+import { Browser } from "/wails/runtime.js";
 import { icon } from "./icons.js";
 import { mountTopology, networkGraph } from "/topology/map.js";
 
@@ -775,6 +775,18 @@ async function checkForUpdates() {
   }
 }
 $("check-updates").addEventListener("click", checkForUpdates);
+for (const link of [$("open-github"), $("open-release")]) {
+  link.addEventListener("click", async (event) => {
+    event.preventDefault();
+    const url = link.href;
+    if (!url) return;
+    try {
+      await Browser.OpenURL(url);
+    } catch (error) {
+      showNotice(`无法打开链接：${errorMessage(error)}`, "bad");
+    }
+  });
+}
 $("quit").addEventListener("click", () => $("quit-dialog").showModal());
 $("confirm-quit").addEventListener("click", () => call("Quit"));
 document.addEventListener("visibilitychange", () => {

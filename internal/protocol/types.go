@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	Version         = "0.7.0"
+	Version         = "0.7.1"
 	API             = "/api/abilo/" // Stable endpoint for previously installed clients.
 	Subnet          = "10.231.240.0/24"
 	MaxDevices      = 64
