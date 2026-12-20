@@ -31,18 +31,6 @@ const version = protocol.Version
 const adminUser = "admin"
 
 var errUnauthorized = errors.New("服务器找不到此设备的登记，请在管理后台确认设备是否仍在列表中")
-var downloads = []string{
-	"Lanvia-macOS.zip",
-	"Lanvia-windows-amd64.zip",
-	"Lanvia-windows-arm64.zip",
-	"lanvia-desktop-linux-amd64.deb",
-	"lanvia-desktop-linux-arm64.deb",
-	"lanvia-desktop-linux-amd64.rpm",
-	"lanvia-desktop-linux-arm64.rpm",
-	"lanvia-desktop-linux-amd64.pkg.tar.zst",
-	"lanvia-linux-amd64.tar.gz",
-	"lanvia-linux-arm64.tar.gz",
-}
 
 type server struct {
 	accounts   *accounts
@@ -179,7 +167,6 @@ func (s *server) handler() http.Handler {
 	mux.Handle("GET /guide.md", s.admin(assets))
 	mux.HandleFunc("POST "+protocol.API+"login", s.login)
 	mux.HandleFunc("POST "+protocol.API+"logout", s.logout)
-	mux.Handle("GET /downloads/{archive}", s.admin(http.HandlerFunc(serveDownload)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET "+protocol.API+"view", s.view)
 	mux.HandleFunc("POST "+protocol.API+"enroll", s.enroll)
@@ -194,30 +181,6 @@ func (s *server) handler() http.Handler {
 	mux.Handle("GET "+protocol.API+"account", s.admin(http.HandlerFunc(s.adminAccount)))
 	mux.HandleFunc("POST "+protocol.API+"account", s.changeAdminAccount)
 	return dashboard.Headers(mux)
-}
-
-func downloadPath(name string) string {
-	path := filepath.Join("/downloads", name)
-	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-		return path
-	}
-	return filepath.Join("/usr/share/lanvia/downloads", name)
-}
-
-func serveDownload(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("archive")
-	if suffix, ok := strings.CutPrefix(name, "Abilo-"); ok {
-		name = "Lanvia-" + suffix
-	} else if suffix, ok := strings.CutPrefix(name, "abilo-linux-"); ok {
-		name = "lanvia-linux-" + suffix
-	}
-	if !slices.Contains(downloads, name) {
-		http.NotFound(w, r)
-		return
-	}
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(4 * time.Minute))
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+name+"\"")
-	http.ServeFile(w, r, downloadPath(name))
 }
 
 func (s *server) isAdmin(r *http.Request) bool {
@@ -279,13 +242,6 @@ func (s *server) view(w http.ResponseWriter, r *http.Request) {
 		Control: true, Relay: true, Discovery: s.discovery.Load(),
 		Version: version, UptimeSec: int64(time.Since(s.started).Seconds()),
 	}}
-	if !agent {
-		for _, name := range downloads {
-			if stat, err := os.Stat(downloadPath(name)); err == nil && stat.Mode().IsRegular() {
-				data.Downloads = append(data.Downloads, name)
-			}
-		}
-	}
 	writeJSON(w, data)
 }
 

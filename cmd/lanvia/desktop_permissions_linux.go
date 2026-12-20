@@ -48,7 +48,7 @@ func (s *DesktopService) snapshot(ctx context.Context) desktopSnapshot {
 		return result
 	}
 	result = desktopSnapshot{
-		Server: defaultServer, SSHPort: 22, StateLabel: "后台服务不可用",
+		SSHPort: 22, StateLabel: "后台服务不可用",
 		Service: "等待 Linux 后台服务", IPs: []string{}, Rows: []deviceRow{},
 	}
 	if errors.Is(err, os.ErrPermission) {

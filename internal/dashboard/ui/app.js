@@ -304,21 +304,17 @@ $("device-editor").addEventListener("cancel", (event) => {
 });
 
 const packageGroups = [
-  ["macOS", "ZIP", "Apple 芯片与 Intel", [["Lanvia-macOS.zip", "通用版"]]],
-  ["Windows", "ZIP", "解压后运行 Lanvia.exe", [["Lanvia-windows-amd64.zip", "x64"], ["Lanvia-windows-arm64.zip", "ARM64"]]],
+  ["macOS", "DMG", "Apple 芯片与 Intel", [["Lanvia-macOS.dmg", "通用版"]]],
+  ["Windows", "EXE", "运行安装向导后从开始菜单打开 Lanvia", [["Lanvia-windows-amd64-setup.exe", "x64"], ["Lanvia-windows-arm64-setup.exe", "ARM64"]]],
   ["Ubuntu / Debian 系", "DEB", "Ubuntu 24.04 或提供 GTK 4 和 WebKitGTK 6 的 Debian 系统", [["lanvia-desktop-linux-amd64.deb", "x64"], ["lanvia-desktop-linux-arm64.deb", "ARM64"]]],
   ["Fedora / openSUSE", "RPM", "Fedora 44、openSUSE Tumbleweed", [["lanvia-desktop-linux-amd64.rpm", "x86_64"], ["lanvia-desktop-linux-arm64.rpm", "aarch64"]]],
   ["Arch Linux", "PKG.TAR.ZST", "桌面版 · pacman 安装", [["lanvia-desktop-linux-amd64.pkg.tar.zst", "x86_64"]]],
   ["Linux 命令行", "TAR.GZ", "适用于无图形界面的主机", [["lanvia-linux-amd64.tar.gz", "x64"], ["lanvia-linux-arm64.tar.gz", "ARM64"]]],
 ];
 
-let renderedDownloads = "";
-function renderDownloads(downloads) {
-  const catalog = downloads.join("/");
-  if (catalog === renderedDownloads && $("packages").childElementCount) return;
-  renderedDownloads = catalog;
+function renderDownloads() {
+  const releaseDownloads = "https://github.com/chenyuntaot/Lanvia/releases/latest/download/";
   const packages = $("packages");
-  packages.replaceChildren();
   for (const [platform, format, description, files] of packageGroups) {
     const article = element("article", "", "card package");
     const header = element("header", "");
@@ -326,9 +322,9 @@ function renderDownloads(downloads) {
     article.append(header, element("p", description, "hint"));
     const list = element("ul", "");
     for (const [file, label] of files) {
-      if (!downloads.includes(file)) continue;
       const anchor = element("a", label, "button");
-      anchor.href = "/downloads/" + file;
+      anchor.href = releaseDownloads + file;
+      anchor.referrerPolicy = "no-referrer";
       anchor.setAttribute("aria-label", "下载 " + platform + " " + label);
       const arrow = element("span", "↓");
       arrow.setAttribute("aria-hidden", "true");
@@ -337,7 +333,6 @@ function renderDownloads(downloads) {
       item.append(anchor);
       list.append(item);
     }
-    if (!list.childElementCount) list.append(element("li", "安装包暂未发布", "hint"));
     article.append(list);
     packages.append(article);
   }
@@ -346,7 +341,6 @@ function renderDownloads(downloads) {
 function render(data) {
   renderOverview(data);
   renderDevices(data.devices ?? []);
-  renderDownloads(data.downloads ?? []);
 }
 
 async function refresh(showError = false) {
@@ -543,6 +537,7 @@ $("copy-server").onclick = () => copyInput("pairing-server", "服务器地址");
 $("copy-code").onclick = () => copyInput("pairing-code", "配对码");
 addDocsCopyButtons();
 initDocsToc();
+renderDownloads();
 window.addEventListener("hashchange", navigate);
 window.addEventListener("pagehide", clearPairing);
 navigate();

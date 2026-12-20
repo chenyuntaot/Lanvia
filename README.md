@@ -79,12 +79,12 @@ sudo docker version
 
 ### 2. 获取服务端镜像
 
-你可以从 GitHub Actions 构建产物中下载 `lanvia-image-linux-amd64.tar.gz` 或 `lanvia-image-linux-arm64.tar.gz`，也可以在源码环境中自行构建。
+你可以从 [GitHub Releases](https://github.com/chenyuntaot/Lanvia/releases/latest) 下载 `lanvia-image-linux-amd64.tar.gz` 或 `lanvia-image-linux-arm64.tar.gz`，也可以在源码环境中自行构建。
 
-源码构建需要 Go 1.26、Docker、curl、shasum、tar、zip、unzip 和 zstd。运行下面的命令会生成客户端、服务端和 Docker 镜像构建目录：
+源码构建需要 Go 1.26、Docker、curl、shasum、tar、unzip、zstd 和 NSIS（`makensis`）。运行下面的命令生成客户端安装包、服务端和 Docker 镜像构建目录。
 
 ```sh
-LANVIA_SERVER_URL= sh scripts/release.sh
+sh scripts/release.sh
 sh scripts/image.sh amd64
 ```
 
@@ -134,7 +134,7 @@ sudo docker run -d \
   -v lanvia-data:/data \
   -v lanvia-certificates:/certificates \
   --mount type=bind,src="$PWD/.admin-password",dst=/run/secrets/lanvia-admin,readonly \
-  lanvia-server:0.5.7
+  lanvia-server:0.5.8
 ```
 
 如果你希望使用 HTTPS 80 端口，使用项目中的 `deploy/compose.port80.yml` 作为参考，并将外部 TCP 80 映射到容器的 8082 端口。服务端会根据 `ABILO_DOMAIN` 申请和续签证书。
@@ -157,7 +157,7 @@ curl --fail --silent --show-error -o /dev/null -w '%{http_code}\n' https://lanvi
 
 ## 客户端使用
 
-管理后台的「客户端下载」会列出当前服务端镜像内置的安装包。客户端下载地址由服务端自动生成，不需要把服务器地址写入源码或安装包。
+在管理后台的「客户端下载」按系统和架构下载安装包，文件由 [GitHub Releases](https://github.com/chenyuntaot/Lanvia/releases/latest) 提供。客户端首次启动时服务器地址为空。请从自己的管理后台复制地址和配对码。
 
 ### macOS
 
@@ -173,8 +173,8 @@ curl --fail --silent --show-error -o /dev/null -w '%{http_code}\n' https://lanvi
 
 ### Windows
 
-1. 根据系统架构下载 x64 或 ARM64 压缩包。
-2. 解压后运行 `Lanvia.exe`，并保持 `wintun.dll` 与程序位于同一目录。
+1. 根据系统架构下载 `Lanvia-windows-amd64-setup.exe`（x64）或 `Lanvia-windows-arm64-setup.exe`（ARM64）。
+2. 运行安装器，完成后从开始菜单打开 Lanvia。
 3. 按「网络权限」引导完成 Windows 用户账户控制授权。
 4. 输入服务器地址和配对码完成配对。
 
@@ -232,13 +232,17 @@ sudo zypper install iproute2 openssh-clients ca-certificates
 sudo pacman -S iproute2 openssh ca-certificates
 ```
 
-解压并安装客户端：
+下载并安装客户端。ARM64 主机将 `amd64` 换成 `arm64`。
 
 ```sh
-tar -xzf lanvia-linux-amd64.tar.gz
-cd lanvia-linux-amd64
+arch=amd64
+curl -fLO "https://github.com/chenyuntaot/Lanvia/releases/latest/download/lanvia-linux-$arch.tar.gz" &&
+tar -xzf "lanvia-linux-$arch.tar.gz" &&
+cd "lanvia-linux-$arch" &&
 sudo install -m 0755 lanvia /usr/local/bin/lanvia
 ```
+
+进入解压目录后可以继续安装随包附带的 systemd 服务。
 
 在管理后台生成配对码，再执行：
 
@@ -328,7 +332,7 @@ ssh -p 22 user@10.231.240.12
 本地构建完整发布包：
 
 ```sh
-LANVIA_SERVER_URL= sh scripts/release.sh
+sh scripts/release.sh
 ```
 
 生成服务端 Docker 镜像：
@@ -347,13 +351,13 @@ go test ./...
 
 ## GitHub Actions 构建
 
-仓库内的 `.github/workflows/release.yml` 会在推送 `v*` 标签或手动触发时构建发布产物。构建流程使用空的 `LANVIA_SERVER_URL`，不会把任何个人服务器地址写入客户端、镜像、文档或发布包。
+仓库内的 `.github/workflows/release.yml` 会在推送 `v*` 标签或手动触发时构建发布产物。新客户端在配对时才保存用户填写的服务器地址。
 
 发布流程会构建：
 
 - Linux amd64 和 arm64 命令行包
 - Linux amd64 和 arm64 桌面包
-- Windows amd64 和 arm64 压缩包
+- Windows x64 和 ARM64 的 EXE 安装器
 - macOS `.dmg` 安装包和 `.zip` 应用包
 - Linux amd64 和 arm64 服务端镜像归档
 
@@ -365,17 +369,17 @@ macOS 工作流支持以下 GitHub Actions Secrets：
 | `LANVIA_MAC_CERTIFICATE_PASSWORD` | `.p12` 证书密码 |
 | `LANVIA_MAC_SIGN_IDENTITY` | `codesign` 使用的证书名称 |
 | `LANVIA_MAC_KEYCHAIN_PASSWORD` | CI 临时钥匙串密码，可选 |
-| `LANVIA_APPLE_ID` | Apple Developer 账号，可选 |
-| `LANVIA_APPLE_TEAM_ID` | Apple Team ID，可选 |
-| `LANVIA_APPLE_APP_PASSWORD` | App-specific password，可选 |
+| `LANVIA_APPLE_ID` | Apple Developer 账号 |
+| `LANVIA_APPLE_TEAM_ID` | Apple Team ID |
+| `LANVIA_APPLE_APP_PASSWORD` | App-specific password |
 
-配置前三个 Secrets 后，macOS 包会使用 Developer ID 签名。再配置后三个 Apple Secrets，工作流会提交公证并将公证票据装订到安装包。未配置证书时，工作流会生成 ad-hoc 签名包，适合测试环境使用。
+官方标签发布需要配置 Developer ID 签名和 Apple 公证 Secrets。流水线会验证应用和磁盘镜像的公证票据。未配置 Secrets 的手动测试构建可以生成 ad-hoc 签名包。
 
 创建发布版本：
 
 ```sh
-git tag v0.5.7
-git push origin v0.5.7
+git tag v0.5.8
+git push origin v0.5.8
 ```
 
 也可以在 GitHub Actions 页面手动运行工作流。构建产物会上传到 Actions artifact。推送标签时，工作流会创建 GitHub Release 并附加产物。

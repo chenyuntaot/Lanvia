@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-macos:
-    name: Build macOS app
+    name: Build macOS installer
     runs-on: macos-latest
     steps:
       - name: Check out source
@@ -23,11 +23,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Build universal app
+      - name: Build, sign and notarize macOS packages
         shell: bash
         env:
-          LANVIA_SERVER_URL: ''
-          ABILO_SERVER_URL: ''
           LANVIA_MAC_CERTIFICATE_P12_BASE64: ${{ secrets.LANVIA_MAC_CERTIFICATE_P12_BASE64 }}
           LANVIA_MAC_CERTIFICATE_PASSWORD: ${{ secrets.LANVIA_MAC_CERTIFICATE_PASSWORD }}
           LANVIA_MAC_SIGN_IDENTITY: ${{ secrets.LANVIA_MAC_SIGN_IDENTITY }}
@@ -37,9 +35,20 @@ jobs:
           LANVIA_APPLE_APP_PASSWORD: ${{ secrets.LANVIA_APPLE_APP_PASSWORD }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_REPOSITORY" == chenyuntaot/Lanvia && "$GITHUB_REF_TYPE" == tag ]] ||
+             [[ -n "${LANVIA_APPLE_ID}${LANVIA_APPLE_TEAM_ID}${LANVIA_APPLE_APP_PASSWORD}" ]]; then
+            : "${LANVIA_MAC_CERTIFICATE_P12_BASE64:?Developer ID certificate is required for notarization}"
+            : "${LANVIA_APPLE_ID:?Apple account is required for notarization}"
+            : "${LANVIA_APPLE_TEAM_ID:?Apple team ID is required for notarization}"
+            : "${LANVIA_APPLE_APP_PASSWORD:?Apple app-specific password is required for notarization}"
+          fi
           version=$(awk '$1 == "Version" { gsub(/"/, "", $3); print $3; exit }' internal/protocol/types.go)
-          stage="$RUNNER_TEMP/lanvia-macos"
-          app="$stage/Lanvia.app"
+          stage=$(mktemp -d "$RUNNER_TEMP/lanvia-macos.XXXXXX")
+          volume="$stage/volume"
+          app="$volume/Lanvia.app"
+          keychain="$stage/lanvia-signing.keychain-db"
+          certificate="$stage/signing.p12"
+          trap 'security delete-keychain "$keychain" 2>/dev/null || :; rm -f "$certificate"' EXIT
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
           for arch in amd64 arm64; do
@@ -61,7 +70,7 @@ jobs:
             <key>CFBundleName</key><string>Lanvia</string>
             <key>CFBundleExecutable</key><string>Lanvia</string>
             <key>CFBundleIdentifier</key><string>app.abilo.desktop</string>
-            <key>CFBundleVersion</key><string>17</string>
+            <key>CFBundleVersion</key><string>$version</string>
             <key>CFBundleShortVersionString</key><string>$version</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>LSMinimumSystemVersion</key><string>13.0</string>
@@ -78,17 +87,18 @@ jobs:
           /usr/libexec/PlistBuddy -c "Merge $stage/icon.plist" "$app/Contents/Info.plist"
           signing_identity="${LANVIA_MAC_SIGN_IDENTITY:-}"
           if [ -n "${LANVIA_MAC_CERTIFICATE_P12_BASE64:-}" ]; then
-            keychain="$RUNNER_TEMP/lanvia-signing.keychain-db"
-            keychain_password="${LANVIA_MAC_KEYCHAIN_PASSWORD:-lanvia-ci-keychain}"
-            certificate="$RUNNER_TEMP/lanvia-signing.p12"
-            printf '%s' "$LANVIA_MAC_CERTIFICATE_P12_BASE64" | base64 --decode > "$certificate"
+            keychain_password="${LANVIA_MAC_KEYCHAIN_PASSWORD:-$(uuidgen)}"
+            : "${LANVIA_MAC_CERTIFICATE_PASSWORD:?Set LANVIA_MAC_CERTIFICATE_PASSWORD in GitHub Secrets}"
+            : "${signing_identity:?Set LANVIA_MAC_SIGN_IDENTITY in GitHub Secrets}"
+            (umask 077; printf '%s' "$LANVIA_MAC_CERTIFICATE_P12_BASE64" | base64 --decode > "$certificate")
             security create-keychain -p "$keychain_password" "$keychain"
             security set-keychain-settings -lut 21600 "$keychain"
             security unlock-keychain -p "$keychain_password" "$keychain"
             security import "$certificate" -k "$keychain" \
-              -P "${LANVIA_MAC_CERTIFICATE_PASSWORD:-}" -T /usr/bin/codesign -T /usr/bin/security
-            security list-keychains -d user -s "$keychain" login.keychain-db
-            : "${signing_identity:?Set LANVIA_MAC_SIGN_IDENTITY in GitHub Secrets}"
+              -P "$LANVIA_MAC_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+            rm -f "$certificate"
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+            security list-keychains -d user -s "$keychain"
           else
             signing_identity="-"
           fi
@@ -96,34 +106,49 @@ jobs:
           if [ "$signing_identity" = "-" ]; then
             codesign --force --sign - "$app"
           else
-            codesign --force --deep --options runtime --timestamp \
-              --sign "$signing_identity" "$app"
+            codesign --force --options runtime --timestamp \
+              --keychain "$keychain" --sign "$signing_identity" "$app"
           fi
           codesign --verify --deep --strict "$app"
 
+          notarize() {
+            local response="$stage/notary-result.json"
+            if xcrun notarytool submit "$1" --apple-id "$LANVIA_APPLE_ID" \
+              --team-id "$LANVIA_APPLE_TEAM_ID" --password "$LANVIA_APPLE_APP_PASSWORD" \
+              --wait --timeout 25m --output-format json > "$response" &&
+              jq -e '.status == "Accepted"' "$response" >/dev/null; then
+              echo "Apple notarization accepted $(basename "$1")."
+            else
+              local submission
+              submission=$(jq -r '.id // empty' "$response")
+              if [ -n "$submission" ]; then
+                xcrun notarytool log "$submission" --apple-id "$LANVIA_APPLE_ID" \
+                  --team-id "$LANVIA_APPLE_TEAM_ID" --password "$LANVIA_APPLE_APP_PASSWORD" || true
+              fi
+              return 1
+            fi
+          }
+
           mkdir -p release-assets
-          hdiutil create -volname Lanvia -srcfolder "$app" -ov -format UDZO \
-            release-assets/Lanvia-macOS.dmg
+          if [ -n "$LANVIA_APPLE_ID" ]; then
+            ditto -c -k --keepParent "$app" "$stage/Lanvia-for-notarization.zip"
+            notarize "$stage/Lanvia-for-notarization.zip"
+            xcrun stapler staple "$app"
+            xcrun stapler validate "$app"
+          fi
           ditto -c -k --keepParent "$app" release-assets/Lanvia-macOS.zip
 
-          if [ -n "${LANVIA_APPLE_ID:-}" ] && \
-             [ -n "${LANVIA_APPLE_TEAM_ID:-}" ] && \
-             [ -n "${LANVIA_APPLE_APP_PASSWORD:-}" ]; then
-            xcrun notarytool submit release-assets/Lanvia-macOS.dmg \
-              --apple-id "$LANVIA_APPLE_ID" \
-              --team-id "$LANVIA_APPLE_TEAM_ID" \
-              --password "$LANVIA_APPLE_APP_PASSWORD" --wait
-            xcrun stapler staple "$app"
-            ditto -c -k --keepParent "$app" release-assets/Lanvia-macOS.zip
-            hdiutil create -volname Lanvia -srcfolder "$app" -ov -format UDZO \
-              release-assets/Lanvia-macOS.dmg
+          ln -s /Applications "$volume/Applications"
+          dmg=release-assets/Lanvia-macOS.dmg
+          hdiutil create -volname Lanvia -srcfolder "$volume" -ov -format UDZO "$dmg"
+          if [ "$signing_identity" != "-" ]; then
+            codesign --timestamp --keychain "$keychain" --sign "$signing_identity" "$dmg"
+            codesign --verify --strict "$dmg"
           fi
-
-      - name: Check generated package for private addresses
-        run: |
-          if rg -a -n '150\.158\.38\.79' release-assets; then
-            echo 'A private deployment address was found in the macOS package.' >&2
-            exit 1
+          if [ -n "$LANVIA_APPLE_ID" ]; then
+            notarize "$dmg"
+            xcrun stapler staple "$dmg"
+            xcrun stapler validate "$dmg"
           fi
 
       - name: Upload macOS package
@@ -137,7 +162,6 @@ jobs:
 
   build-linux-windows:
     name: Build Linux, Windows and server images
-    needs: build-macos
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -150,13 +174,7 @@ jobs:
           cache: true
 
       - name: Install packaging tools
-        run: sudo apt-get update && sudo apt-get install --yes rpm zstd
-
-      - name: Download macOS package
-        uses: actions/download-artifact@v4
-        with:
-          name: lanvia-macos
-          path: dist
+        run: sudo apt-get update && sudo apt-get install --yes nsis rpm zstd
 
       - name: Run tests
         run: |
@@ -164,9 +182,6 @@ jobs:
           go test ./...
 
       - name: Build release packages
-        env:
-          LANVIA_SERVER_URL: ''
-          ABILO_SERVER_URL: ''
         run: |
           set -euo pipefail
           sh scripts/release.sh
@@ -178,9 +193,7 @@ jobs:
           set -euo pipefail
           mkdir -p release-assets
           find dist -maxdepth 1 -type f \( \
-            -name 'Lanvia-macOS.zip' \
-            -o -name 'Lanvia-macOS.dmg' \
-            -o -name 'Lanvia-windows-*.zip' \
+            -name 'Lanvia-windows-*-setup.exe' \
             -o -name 'lanvia-desktop-*.deb' \
             -o -name 'lanvia-desktop-*.rpm' \
             -o -name 'lanvia-desktop-*.pkg.tar.zst' \
@@ -189,13 +202,6 @@ jobs:
             -o -name 'lanvia-image-linux-*.tar.gz' \
           \) -exec cp {} release-assets/ \;
           test -n "$(find release-assets -type f -print -quit)"
-
-      - name: Check generated artifacts for private addresses
-        run: |
-          if rg -a -n '150\.158\.38\.79' release-assets; then
-            echo 'A private deployment address was found in the release assets.' >&2
-            exit 1
-          fi
 
       - name: Upload release assets
         uses: actions/upload-artifact@v4
@@ -207,7 +213,9 @@ jobs:
   publish:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-linux-windows
+    needs: [build-macos, build-linux-windows]
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Download release assets
@@ -216,9 +224,23 @@ jobs:
           name: lanvia-release-assets
           path: release-assets
 
+      - name: Download macOS package
+        uses: actions/download-artifact@v4
+        with:
+          name: lanvia-macos
+          path: release-assets
+
+      - name: Verify desktop installers are present
+        run: |
+          set -euo pipefail
+          for asset in Lanvia-macOS.dmg Lanvia-windows-amd64-setup.exe Lanvia-windows-arm64-setup.exe; do
+            test -s "release-assets/$asset"
+          done
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: release-assets/*

@@ -52,12 +52,15 @@ small { font: inherit; }
 .docs-icon::after { width: 6px; height: 1px; top: 5px; left: 5px; background: currentColor; box-shadow: 0 4px currentColor; }
 .account-icon::before { width: 5px; height: 5px; left: 5px; top: 0; border: 1.5px solid; border-radius: 50%; }
 .account-icon::after { inset: 9px 1px 0; border: 1.5px solid; border-radius: 11px 7px 3px 3px; }
-.sidebar-footer { margin-top: auto; padding: 12px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); }
+.sidebar-footer { margin-top: auto; padding: 10px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); }
+.sidebar-summary { flex: 1; min-width: 0; }
 .sidebar-product, .sidebar-service { display: flex; align-items: center; gap: 8px; }
-.sidebar-product { justify-content: space-between; }
+.sidebar-product { flex-wrap: wrap; gap: 2px 8px; }
 .sidebar-product strong { color: #fff; }
 .sidebar-product span { font-size: 12px; }
-.sidebar-service { margin-top: 9px; font-size: 12px; }
+.sidebar-service { margin-top: 6px; font-size: 12px; }
+.sidebar-github { display: grid; place-items: center; flex: 0 0 34px; height: 34px; color: var(--muted); border: 1px solid var(--border); border-radius: 9px; }
+.sidebar-github:hover { color: var(--accent-hover); background: #2c2540; border-color: #514369; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #8791a3; flex: 0 0 8px; }
 .dot.ok { background: #54c7a3; }
 
@@ -212,7 +215,7 @@ input[readonly] { background: #191724; }
   .docs-toc ol { display: flex; min-width: 0; margin: 0; overflow-x: auto; gap: 3px; }
   .docs-toc li { flex: none; }
   .docs-toc a, .docs-toc-subitem a { padding: 6px 8px; white-space: nowrap; }
-  .sidebar-product { justify-content: flex-start; font-size: 12px; }
+  .sidebar-product { font-size: 12px; }
   .topbar { min-height: 51px; }
   .content { padding-top: 24px; }
   .content, .topbar { padding-inline: 14px; }

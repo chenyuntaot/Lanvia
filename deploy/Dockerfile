@@ -5,7 +5,6 @@ COPY --from=caddy /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY Caddy-LICENSE /usr/share/doc/caddy/LICENSE
 COPY lanvia-server /usr/local/bin/lanvia-server
 COPY Caddyfile /etc/caddy/Caddyfile
-COPY downloads/ /usr/share/lanvia/downloads/
 ENV ABILO_DATA_DIR=/data \
     ABILO_ADMIN_PASSWORD_FILE=/run/secrets/lanvia-admin \
     XDG_DATA_HOME=/certificates \

@@ -24,8 +24,6 @@ import (
 	"lanvia/internal/tunnel"
 )
 
-// Set at release time for builds distributed with a specific server.
-var defaultServer string
 var clientVersion = protocol.Version
 
 type app struct {
@@ -35,12 +33,7 @@ type app struct {
 }
 
 func (a app) config() (client.Config, error) {
-	config, err := client.LoadConfig(a.configPath)
-	if err != nil || config.Server != "" || defaultServer == "" {
-		return config, err
-	}
-	config.Server, err = client.ServerURL(defaultServer)
-	return config, err
+	return client.LoadConfig(a.configPath)
 }
 
 func (a app) save(config client.Config) error {

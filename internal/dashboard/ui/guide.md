@@ -6,7 +6,7 @@ Lanvia 是自托管项目。设备使用服务器地址和配对码加入同一�
 
 ## 在公网 Linux 服务器自托管
 
-Lanvia 的服务端镜像包含管理后台、HTTPS 入口、UDP 发现和中继。每台 VPS 运行一个容器，网站里的客户端下载也随镜像提供。
+Lanvia 的服务端镜像包含管理后台、HTTPS 入口、UDP 发现和中继。每台 VPS 运行一个容器。管理后台的客户端下载链接指向 [GitHub Releases](https://github.com/chenyuntaot/Lanvia/releases/latest)。
 
 ### 1. 准备 VPS、域名和端口
 
@@ -67,7 +67,7 @@ Lanvia 的服务端镜像包含管理后台、HTTPS 入口、UDP 发现和中继
 )
 ```
 
-如果从源码制作镜像，在源码根目录运行 **`LANVIA_SERVER_URL= ABILO_SERVER_URL= sh scripts/release.sh`**，再运行适合服务器架构的 **`sh scripts/image.sh amd64`** 或 **`sh scripts/image.sh arm64`**。构建需要 Docker、Go 1.23.1 或以上，以及 curl、shasum、tar、zip 和 unzip。装有新版 Xcode 的 Mac 还会构建 macOS 客户端，并将它一同打包。生成的镜像文件在 `dist/`。
+如果从源码制作镜像，在源码根目录运行 **`sh scripts/release.sh`**，再运行适合服务器架构的 **`sh scripts/image.sh amd64`** 或 **`sh scripts/image.sh arm64`**。构建需要 Docker、Go 1.26，以及 curl、shasum、tar、unzip、zstd 和 NSIS（`makensis`）。装有新版 Xcode 的 Mac 还会构建 macOS 应用包。生成的镜像文件在 `dist/`。
 
 ### 3. 设置初始管理员密码
 
@@ -114,7 +114,7 @@ sudo test -s .admin-password && sudo chmod 600 .admin-password
         -e "ABILO_DOMAIN=${lanvia_host%%:*}" "$@" -p 3478:3478/udp \
         -v lanvia-data:/data -v lanvia-certificates:/certificates \
         --mount "type=bind,src=$PWD/.admin-password,dst=/run/secrets/lanvia-admin,readonly" \
-        lanvia-server:0.5.7
+        lanvia-server:0.5.8
 )
 ```
 
@@ -151,7 +151,7 @@ Caddy 会在容器中申请和续签证书。用 **`sudo docker logs --tail 100 
 
 ## macOS
 
-1. 解压通用版。从访达将 `Lanvia.app` 拖到「应用程序」再打开。
+1. 下载并打开通用版 `Lanvia-macOS.dmg`，将 `Lanvia.app` 拖到「应用程序」再打开。
 2. 在「网络权限」引导里点「继续授权」，按系统提示完成验证。
 3. 点「配对设备」，填入服务器地址和配对码。可用 `⌘V` 或点「粘贴」。等本机显示「已连接」后，从设备列表复制目标 IP。
 4. 关闭窗口后连接会继续运行。点菜单栏的 Lanvia 图标可再次打开窗口，选择「退出 Lanvia」结束连接。
@@ -160,7 +160,7 @@ Caddy 会在容器中申请和续签证书。用 **`sudo docker logs --tail 100 
 
 ## Windows
 
-1. 在「设置 → 系统 → 系统信息」查看系统类型，下载 x64 或 ARM64 版。解压后运行 `Lanvia.exe`，将 `wintun.dll` 留在同一目录。
+1. 在「设置 → 系统 → 系统信息」查看系统类型，下载 x64 或 ARM64 版 EXE 安装器。运行安装器，完成后从开始菜单打开 Lanvia。
 2. 在「网络权限」引导里点「继续授权」，再在 Windows 用户账户控制弹窗中授权。Windows 桌面版需要 Microsoft Edge WebView2 Runtime。
 3. 点「配对设备」，填入服务器地址和配对码。等本机显示「已连接」后，从设备列表复制目标 IP。
 4. 关闭窗口后连接会继续运行。点任务栏通知区域的 Lanvia 图标可再次打开窗口。
@@ -207,7 +207,7 @@ ps -p 1 -o comm=
 ls -l /dev/net/tun
 ```
 
-在管理后台「客户端下载」获取 `x86_64` 对应的 `amd64` 包或 `aarch64` 对应的 `arm64` 包。以下命令在压缩包所在目录执行，ARM64 用户把 `amd64` 换成 `arm64`。
+可以从终端直接下载并安装。ARM64 主机将下方的 `amd64` 换成 `arm64`。
 
 先用系统的软件包管理器安装 `ip`、CA 证书和 SSH 客户端。
 
@@ -219,8 +219,10 @@ ls -l /dev/net/tun
 | Arch Linux | **`sudo pacman -S iproute2 openssh ca-certificates`** |
 
 ```sh
-tar -xzf lanvia-linux-amd64.tar.gz
-cd lanvia-linux-amd64
+arch=amd64
+curl -fLO "https://github.com/chenyuntaot/Lanvia/releases/latest/download/lanvia-linux-$arch.tar.gz" &&
+tar -xzf "lanvia-linux-$arch.tar.gz" &&
+cd "lanvia-linux-$arch" &&
 sudo install -m 0755 lanvia /usr/local/bin/lanvia
 ```
 

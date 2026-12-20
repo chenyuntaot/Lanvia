@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	Version         = "0.5.7"
+	Version         = "0.5.8"
 	API             = "/api/abilo/" // Stable endpoint for previously installed clients.
 	Subnet          = "10.231.240.0/24"
 	MaxDevices      = 64
@@ -132,7 +132,6 @@ type Service struct {
 }
 
 type Dashboard struct {
-	Devices   []Device `json:"devices"`
-	Service   Service  `json:"service"`
-	Downloads []string `json:"downloads,omitempty"`
+	Devices []Device `json:"devices"`
+	Service Service  `json:"service"`
 }
