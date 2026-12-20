@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,16 +16,19 @@ import (
 )
 
 type desktopRequest struct {
-	Action   string `json:"action"`
-	Enabled  bool   `json:"enabled,omitempty"`
-	Server   string `json:"server,omitempty"`
-	Key      string `json:"key,omitempty"`
-	SSHPort  int    `json:"sshPort,omitempty"`
-	DeviceID uint64 `json:"deviceId,omitempty"`
-	Revision string `json:"revision,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
+	Action       string `json:"action"`
+	Enabled      bool   `json:"enabled,omitempty"`
+	Server       string `json:"server,omitempty"`
+	Key          string `json:"key,omitempty"`
+	SSHPort      int    `json:"sshPort,omitempty"`
+	DeviceID     uint64 `json:"deviceId,omitempty"`
+	Revision     string `json:"revision,omitempty"`
+	Name         string `json:"name,omitempty"`
+	Username     string `json:"username,omitempty"`
+	Password     string `json:"password,omitempty"`
+	LocalAddress string `json:"localAddress,omitempty"`
+	LocalID      string `json:"localId,omitempty"`
+	LocalCode    string `json:"localCode,omitempty"`
 }
 
 type desktopSnapshot struct {
@@ -42,9 +46,24 @@ type desktopSnapshot struct {
 	Service           string            `json:"service"`
 	ServiceInfo       *protocol.Service `json:"serviceInfo,omitempty"`
 	Rows              []deviceRow       `json:"rows"`
+	LocalMode         bool              `json:"localMode"`
+	LocalPairCode     string            `json:"localPairCode,omitempty"`
+	LocalDevices      []localDevice     `json:"localDevices,omitempty"`
+	LANError          string            `json:"lanError,omitempty"`
+	LANPaired         bool              `json:"lanPaired"`
+}
+
+type localDevice struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Address   string `json:"address"`
+	Version   string `json:"version"`
+	CodeReady bool   `json:"codeReady"`
+	Paired    bool   `json:"paired"`
 }
 
 type deviceRow struct {
+	LANID         string          `json:"lanId,omitempty"`
 	ID            uint64          `json:"id"`
 	Revision      string          `json:"revision"`
 	Name          string          `json:"name"`
@@ -67,12 +86,32 @@ func (a app) desktopAction(life context.Context, input desktopRequest) error {
 	switch input.Action {
 	case "join":
 		return a.join(ctx, input.Server, input.Key, input.SSHPort)
-	case "connect", "disconnect":
+	case "local-code":
+		_, err := a.generateLocalCode()
+		return err
+	case "local-pair":
+		address, err := netip.ParseAddr(strings.TrimSpace(input.LocalAddress))
+		if err != nil || !protocol.ValidSecret(input.LocalID) {
+			return errors.New("局域网设备地址或身份无效")
+		}
+		for _, candidate := range a.local.discovery.Candidates() {
+			if candidate.ID == input.LocalID && candidate.Address == address {
+				return a.localPair(ctx, address, input.LocalID, input.LocalCode)
+			}
+		}
+		return errors.New("未发现该设备，请确认对方仍在线")
+	case "local-connect":
+		return a.setLANConnection(true, true)
+	case "server-connect":
 		config, err := a.config()
 		if err != nil {
 			return err
 		}
-		return a.setConnected(config, input.Action == "connect")
+		return a.connectServer(config)
+	case "local-remove", "local-rename":
+		return a.changeLocalPeer(input)
+	case "connect", "disconnect":
+		return a.toggleConnection(input.Action == "connect")
 	case "ssh-port":
 		return a.setPort(input.SSHPort)
 	case "remove-relay":
@@ -125,6 +164,51 @@ func (a app) desktopStatus(life context.Context) desktopSnapshot {
 	snapshot.Server = config.Server
 	snapshot.SSHPort = config.SSHPort
 	snapshot.Configured = config.Token != "" && !config.Pending
+	var local client.LocalConfig
+	if a.local != nil {
+		local, err = a.localConfig()
+		a.local.mu.Lock()
+		snapshot.LANError = a.local.networkError
+		a.local.mu.Unlock()
+		if err != nil {
+			snapshot.LANError = err.Error()
+			local = client.LocalConfig{}
+		}
+		public, _ := localPublic(local)
+		id, _ := localPeerAddress(public)
+		snapshot.LocalMode = local.Active
+		snapshot.LANPaired = len(local.Peers) > 0
+		if time.Now().Before(local.Pairing.Expires) {
+			snapshot.LocalPairCode = local.Pairing.Code
+		}
+		for _, candidate := range a.local.discovery.Candidates() {
+			if candidate.ID == id {
+				continue
+			}
+			snapshot.LocalDevices = append(snapshot.LocalDevices, localDevice{
+				ID: candidate.ID, Name: candidate.Name, Address: candidate.Address.String(),
+				Version: candidate.Version, CodeReady: candidate.CodeReady,
+				Paired: slices.ContainsFunc(local.Peers, func(peer client.LocalPeer) bool { return peer.ID == candidate.ID }),
+			})
+		}
+	}
+	if snapshot.LocalMode {
+		status, err := a.localStatus(localTunnelConfig(local, config.SSHPort))
+		snapshot.State, snapshot.StateLabel = status.State, desktopStateLabel(status.State)
+		snapshot.IPs = status.IPs
+		snapshot.Service = "局域网直连"
+		if err != nil {
+			snapshot.LocalError = err.Error()
+		}
+		snapshot.Rows = a.localDesktopRows(local, config.SSHPort, status.State == "Running")
+		switch {
+		case len(local.Peers) == 0:
+			snapshot.StateLabel = "待配对"
+		case status.State == "Running" && len(snapshot.Rows[0].TopologyLinks) == 0:
+			snapshot.StateLabel = "等待局域网设备上线"
+		}
+		return snapshot
+	}
 
 	ctx, cancel := context.WithTimeout(life, 8*time.Second)
 	defer cancel()
@@ -162,6 +246,44 @@ func (a app) desktopStatus(life context.Context) desktopSnapshot {
 		}
 	}
 	return snapshot
+}
+
+func (a app) localDesktopRows(config client.LocalConfig, port int, running bool) []deviceRow {
+	a.runtime.mu.Lock()
+	defer a.runtime.mu.Unlock()
+	links := make(map[string]protocol.Link, len(a.runtime.lanLinks))
+	if running {
+		for _, link := range a.runtime.lanLinks {
+			if link.Path == "direct" {
+				links[link.Target] = link
+			}
+		}
+	}
+	local := deviceRow{
+		Name: config.Name, Address: config.IP.String(), Port: strconv.Itoa(port),
+		Path: "本机", Latency: "—", Version: clientVersion, LastSeen: "—", Online: running, Local: true,
+	}
+	rows := make([]deviceRow, 1, len(config.Peers)+1)
+	for _, peer := range config.Peers {
+		row := deviceRow{
+			LANID: peer.ID, Name: peer.Name, Address: peer.IP.String(), Port: strconv.Itoa(peer.SSHPort),
+			State: "离线", Path: "离线", Latency: "—", Version: peer.Version, LastSeen: "—",
+		}
+		if peer.Alias != "" {
+			row.Name = peer.Alias
+		}
+		if link, ok := links[row.Address]; ok {
+			row.State, row.Path, row.Online = "在线", "局域网直连", true
+			_, row.Latency = desktopLink(link)
+			local.TopologyLinks = append(local.TopologyLinks, link)
+		}
+		if seen := a.runtime.lastSeen[row.Address]; !seen.IsZero() {
+			row.LastSeen = seen.Local().Format("2006-01-02 15:04:05")
+		}
+		rows = append(rows, row)
+	}
+	rows[0] = local
+	return rows
 }
 
 func desktopRows(devices []protocol.Device, localIP string) []deviceRow {

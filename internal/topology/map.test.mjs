@@ -70,3 +70,18 @@ test("dashboard device focus leaves unrelated RTTs off the selected relay branch
   assert.equal(flows.filter((path) => path.attributes.class.includes("relay")).length, 2);
   assert.equal(flows.filter((path) => path.attributes.class.includes("direct")).length, 1);
 });
+
+test("LAN-only peers render their direct link without a server node", () => {
+  const peers = [
+    { id: "local", name: "Laptop", ips: ["10.232.1.2"], online: true,
+      links: [{ target: "10.232.3.4", path: "direct", latencyMs: 2 }] },
+    { id: "peer", name: "Workstation", ips: ["10.232.3.4"], online: true },
+  ];
+  const host = new Element();
+  mountTopology(host, () => {})(networkGraph(peers, "local"), null, "peer");
+  const paths = descendants(host);
+  assert.ok(paths.some((path) => path.attributes.class?.includes("topology-edge direct")));
+  assert.ok(paths.some((path) => path.attributes.class?.includes("topology-flow direct")));
+  assert.ok(paths.every((path) => !path.attributes.class?.includes("control")));
+  assert.ok(paths.every((path) => !path.attributes.class?.includes("topology-node server")));
+});

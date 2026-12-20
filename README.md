@@ -20,7 +20,7 @@
   <a href="https://github.com/chenyuntaot/Lanvia/blob/main/internal/dashboard/ui/guide.md">使用文档</a>
 </p>
 
-Lanvia 是一个自托管的私有设备网络。你可以在自己的公网 Linux 服务器上运行服务端，再把 macOS、Windows、Linux 桌面端或 Linux 命令行客户端加入同一个网络。
+Lanvia 是一个私有设备网络，提供局域网直连与自托管服务器两种连接方式，支持 macOS、Windows、Linux 桌面和 Linux 命令行客户端。
 
 Lanvia 为每台已配对设备分配固定的私有 IPv4 地址。设备之间优先尝试 UDP 直连，直连失败时通过同一台 VPS 中继加密流量。加入网络后，可以使用设备的 Lanvia IP 进行 SSH、远程开发和其他 TCP 连接。
 
@@ -42,6 +42,7 @@ Lanvia 为每台已配对设备分配固定的私有 IPv4 地址。设备之间�
 - 管理后台登录、设备配对、恢复配对和设备删除
 - 固定私有 IPv4 地址
 - UDP 直连探测和 HTTPS WebSocket 中继
+- 同一局域网内自动发现、配对和直接连接，无需中继服务器
 - macOS 菜单栏应用
 - Windows 通知区域应用
 - Linux 桌面应用
@@ -52,11 +53,28 @@ Lanvia 为每台已配对设备分配固定的私有 IPv4 地址。设备之间�
 
 ## 工作方式
 
-每台设备只需要与 Lanvia 服务端建立控制连接。服务端负责设备登记、固定地址分配、端点发现和状态同步。两台设备能互相访问时，业务流量走 UDP 直连。无法直连时，客户端通过服务端转发加密数据包。
+设备可以选择局域网直连，也可以与 Lanvia 服务端建立控制连接。服务端负责设备登记、固定地址分配、端点发现和状态同步。两台设备能互相访问时，业务流量走 UDP 直连。无法直连时，客户端通过服务端转发加密数据包。
 
 服务端默认使用 `10.231.240.0/24` 作为 Lanvia 网络，最多支持 64 台设备。公网服务器只承载控制流量、发现流量和无法直连时的中继流量。
 
 ## 快速开始
+
+### 局域网直连
+
+两台设备在同一个 Wi-Fi 或交换网络时，可以直接使用客户端配对，不需要先配置公网服务器。
+
+1. 在两台设备上启动 Lanvia，打开「局域网直连」。
+2. 在接收连接的设备上点击「生成配对码」。
+3. 在另一台设备的「发现的设备」列表中选择目标设备，输入对方显示的配对码并点击「配对并连接」。
+4. 配对成功后，Lanvia 会保存设备身份。再次进入同一局域网时会自动发现设备并恢复直连。
+
+局域网和服务器分别保存配对。要换回服务器，在「设置」点击「切换到已配对服务器」。要恢复局域网连接，在「局域网直连」点击「切换到局域网」。
+
+局域网直连需要两台设备处于同一 IPv4 网段。若防火墙限制入站，允许当前局域网访问 TCP 3479（加密配对）、UDP 3479（发现）和 UDP 3480（隧道）。局域网固定 IP 使用 `10.232.0.0/16`，配对码 15 分钟后失效。Linux 命令行用法见[使用文档](internal/dashboard/ui/guide.md#linux-命令行局域网直连)。
+
+### 通过自托管服务器连接
+
+
 
 ### 1. 准备公网 Linux 服务器
 
@@ -134,7 +152,7 @@ sudo docker run -d \
   -v lanvia-data:/data \
   -v lanvia-certificates:/certificates \
   --mount type=bind,src="$PWD/.admin-password",dst=/run/secrets/lanvia-admin,readonly \
-  lanvia-server:0.6.1
+  lanvia-server:0.7.0
 ```
 
 如果你希望使用 HTTPS 80 端口，使用项目中的 `deploy/compose.port80.yml` 作为参考，并将外部 TCP 80 映射到容器的 8082 端口。服务端会根据 `ABILO_DOMAIN` 申请和续签证书。
@@ -169,6 +187,8 @@ curl --fail --silent --show-error -o /dev/null -w '%{http_code}\n' https://lanvi
 
 关闭窗口不会退出应用。Lanvia 会继续运行在菜单栏。要结束连接，请从菜单栏选择「退出 Lanvia」。
 
+如果两台 Mac 位于同一局域网，可以在「局域网直连」页面完成配对，无需填写服务器地址。
+
 如果希望通过 SSH 连接到这台 Mac，请在「系统设置 → 通用 → 共享」中打开「远程登录」。
 
 ### Windows
@@ -179,6 +199,8 @@ curl --fail --silent --show-error -o /dev/null -w '%{http_code}\n' https://lanvi
 4. 输入服务器地址和配对码完成配对。
 
 关闭窗口后，Lanvia 会继续运行在通知区域。需要退出时，从通知区域菜单选择「退出 Lanvia」。Windows 桌面版需要 Microsoft Edge WebView2 Runtime。
+
+如果两台 Windows 设备位于同一局域网，可以在「局域网直连」页面完成配对，无需填写服务器地址。
 
 如果希望通过 SSH 连接到 Windows，请以管理员身份打开 PowerShell：
 
@@ -213,6 +235,8 @@ sudo systemctl enable --now lanvia-agent
 ```
 
 关闭窗口后应用继续在后台运行。已配对的设备会沿用原来的凭据和固定 IP。
+
+局域网直连可在「局域网直连」页面使用。桌面版会自动搜索同一局域网内打开 Lanvia 的设备。
 
 ### Linux 命令行
 
@@ -378,8 +402,8 @@ macOS 工作流支持以下 GitHub Actions Secrets：
 创建发布版本：
 
 ```sh
-git tag v0.6.1
-git push origin v0.6.1
+git tag v0.7.0
+git push origin v0.7.0
 ```
 
 也可以在 GitHub Actions 页面手动运行工作流。构建产物会上传到 Actions artifact。推送标签时，工作流会创建 GitHub Release 并附加产物。

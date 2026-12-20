@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"lanvia/internal/client"
+	"lanvia/internal/lan"
 	"lanvia/internal/protocol"
 	"lanvia/internal/tunnel"
 )
@@ -94,10 +95,12 @@ func requestWithAuth(ctx context.Context, config client.Config, method, path str
 }
 
 type agentStatus struct {
-	mu     sync.Mutex
-	state  string
-	err    error
-	config client.Config
+	mu       sync.Mutex
+	state    string
+	err      error
+	config   client.Config
+	lanLinks []protocol.Link
+	lastSeen map[string]time.Time
 }
 
 func (a app) updateState(state string, config client.Config, err error) {
@@ -110,7 +113,7 @@ func (a app) updateState(state string, config client.Config, err error) {
 }
 
 func sameIdentity(a, b client.Config) bool {
-	return a.Token == b.Token && a.Server == b.Server && a.IP == b.IP
+	return a.Token == b.Token && a.Server == b.Server && a.IP == b.IP && a.PrivateKey == b.PrivateKey
 }
 
 func (a app) agent(ctx context.Context) {
@@ -122,11 +125,18 @@ func (a app) agent(ctx context.Context) {
 	var observation netip.AddrPort
 	var lastConfig client.Config
 	var adapterBlocked bool
+	if a.local != nil {
+		go a.serveLAN(ctx)
+	}
 	closeTunnel := func() {
 		if running != nil {
-			stop()
+			if stop != nil {
+				stop()
+				stop = nil
+			}
 			running.Close()
 			running = nil
+			a.updateLANLinks(nil)
 		}
 		syncAt = time.Time{}
 		lastGood = time.Time{}
@@ -136,10 +146,52 @@ func (a app) agent(ctx context.Context) {
 	defer tick.Stop()
 	for ctx.Err() == nil {
 		config, err := a.config()
+		var local client.LocalConfig
+		if a.local != nil {
+			var localErr error
+			local, localErr = a.localConfig()
+			if localErr != nil {
+				local = client.LocalConfig{}
+			}
+			if err == nil && local.Active {
+				config = localTunnelConfig(local, config.SSHPort)
+			}
+		}
 		switch {
 		case err != nil:
 			closeTunnel()
 			a.updateState("Stopped", config, err)
+		case local.Active && config.IP == local.IP:
+			if !config.Connected {
+				closeTunnel()
+				a.updateState("Stopped", config, nil)
+				adapterBlocked = false
+				break
+			}
+			if !sameIdentity(lastConfig, config) || !lastConfig.Connected {
+				closeTunnel()
+				adapterBlocked = false
+			}
+			if !adapterBlocked && running == nil {
+				a.updateState("Starting", config, nil)
+				running, err = tunnel.Open(ctx, config)
+				if err != nil {
+					adapterBlocked = true
+					a.updateState("Stopped", config, err)
+				}
+			}
+			if running != nil && !time.Now().Before(syncAt) {
+				syncAt = time.Now().Add(2 * time.Second)
+				state := a.localNetworkState(local)
+				err = running.Update(state)
+				if err == nil {
+					running.Poll(state, netip.AddrPort{})
+					a.updateLANLinks(running.Report(config.SSHPort).Links)
+					a.updateState("Running", config, nil)
+				} else {
+					a.updateState("Reconnecting", config, err)
+				}
+			}
 		case config.Token == "" || config.Pending:
 			closeTunnel()
 			a.updateState("Unpaired", config, nil)
@@ -252,4 +304,43 @@ func discoveryAddress(ctx context.Context, server string, port uint16) netip.Add
 		return netip.AddrPort{}
 	}
 	return addr
+}
+
+func localTunnelConfig(local client.LocalConfig, port int) client.Config {
+	return client.Config{PrivateKey: local.PrivateKey, IP: local.IP, SSHPort: port, Connected: local.Connected}
+}
+
+func (a app) localNetworkState(config client.LocalConfig) protocol.NetworkState {
+	candidates := a.local.discovery.Candidates()
+	byID := make(map[string]netip.Addr, len(candidates))
+	for _, candidate := range candidates {
+		byID[candidate.ID] = candidate.Address
+	}
+	state := protocol.NetworkState{Peers: make([]protocol.Peer, 0, len(config.Peers))}
+	onLink := lan.LocalCheck()
+	for _, saved := range config.Peers {
+		peer := protocol.Peer{IP: saved.IP, PublicKey: saved.PublicKey, ProbeKey: saved.ProbeKey}
+		if onLink(saved.Endpoint.Addr()) {
+			peer.Endpoints = append(peer.Endpoints, saved.Endpoint)
+		}
+		if addr := byID[saved.ID]; addr != saved.Endpoint.Addr() && onLink(addr) {
+			peer.Endpoints = append(peer.Endpoints, netip.AddrPortFrom(addr, protocol.LocalTunnelPort))
+		}
+		state.Peers = append(state.Peers, peer)
+	}
+	return state
+}
+
+func (a app) updateLANLinks(links []protocol.Link) {
+	a.runtime.mu.Lock()
+	defer a.runtime.mu.Unlock()
+	a.runtime.lanLinks = links
+	if a.runtime.lastSeen == nil {
+		a.runtime.lastSeen = make(map[string]time.Time)
+	}
+	for _, link := range links {
+		if link.Path == "direct" {
+			a.runtime.lastSeen[link.Target] = time.Now()
+		}
+	}
 }

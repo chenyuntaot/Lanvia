@@ -132,6 +132,18 @@ main { min-height: 0; min-width: 0; overflow: auto; padding: 25px; background: r
 #network-topology { margin-bottom: 15px; }
 .settings-page { max-width: 650px; padding: 20px; }
 .relay-page { max-width: 650px; padding: 20px; }
+.local-page { max-width: 720px; padding: 20px; }
+.local-page .settings-card { margin-top: 14px; }
+.local-code-value { display: flex; align-items: center; gap: 9px; margin-top: 13px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--inset); }
+.local-code-value code { min-width: 0; flex: 1; overflow-wrap: anywhere; color: var(--accent); font-size: 12px; }
+.local-device-list { display: grid; gap: 7px; margin-top: 12px; }
+.local-device-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 11px; background: var(--inset); }
+.local-device-row .device-icon { width: 29px; height: 29px; }
+.local-device-label { min-width: 0; display: grid; gap: 3px; flex: 1; }
+.local-device-label strong, .local-device-label code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-device-label strong { font-size: 12px; }
+.local-device-label code { color: var(--muted); font-size: 10px; }
+.local-device-row .button { min-height: 31px; padding-inline: 9px; font-size: 11px; }
 .settings-page .server-address { margin-top: 10px; overflow-wrap: anywhere; }
 .settings-card { margin-top: 16px; padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: #1a1726; }
 .settings-card > header { display: grid; gap: 4px; margin-bottom: 2px; }
@@ -219,3 +231,9 @@ form input { width: 100%; min-height: 37px; padding: 7px 9px; border: 1px solid 
   main { padding: 18px 15px; }
   .detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.local-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.local-actions:has(> [hidden]:first-child) { display: none; }
+.local-actions span { color: var(--muted); font-size: 11px; }
+.local-device-row .row-status { flex: none; margin: 0; }
+#activate-server { margin-top: 10px; }

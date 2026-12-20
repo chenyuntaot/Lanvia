@@ -341,7 +341,7 @@ func sendUTUN(ctx context.Context, socket *net.UnixConn, address string) error {
 }
 
 func configureUTUN(ctx context.Context, ip netip.Addr) (tun.Device, error) {
-	if !protocol.ValidIP(ip) {
+	if !protocol.ValidTunnelIP(ip) {
 		return nil, errors.New("invalid Lanvia address")
 	}
 	_ = os.Unsetenv("WG_TUN_NAME_FILE")
@@ -354,7 +354,7 @@ func configureUTUN(ctx context.Context, ip netip.Addr) (tun.Device, error) {
 		err = configure(ctx, "/sbin/ifconfig", name, "inet", ip.String(), ip.String(), "netmask", "255.255.255.255", "up")
 	}
 	if err == nil {
-		err = configure(ctx, "/sbin/route", "-n", "add", "-net", protocol.Subnet, "-interface", name)
+		err = configure(ctx, "/sbin/route", "-n", "add", "-net", protocol.TunnelNetwork(ip).String(), "-interface", name)
 	}
 	if err != nil {
 		adapter.Close()

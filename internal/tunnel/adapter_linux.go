@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"os/exec"
 
+	"lanvia/internal/protocol"
+
 	"golang.zx2c4.com/wireguard/tun"
 )
 
@@ -16,7 +18,7 @@ func openAdapter(ctx context.Context, local netip.Addr) (tun.Device, error) {
 	}
 	name, err := adapter.Name()
 	if err == nil {
-		address := netip.PrefixFrom(local, 24).String()
+		address := netip.PrefixFrom(local, protocol.TunnelNetwork(local).Bits()).String()
 		err = ipCommand(ctx, "address", "add", address, "dev", name)
 	}
 	if err == nil {

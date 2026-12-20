@@ -28,17 +28,21 @@ type Tunnel struct {
 }
 
 func Open(ctx context.Context, config client.Config) (*Tunnel, error) {
-	if !protocol.ValidIP(config.IP) || !protocol.ValidSecret(config.PrivateKey) {
+	if !protocol.ValidTunnelIP(config.IP) || !protocol.ValidSecret(config.PrivateKey) {
 		return nil, errors.New("invalid tunnel configuration")
 	}
 	adapter, err := openAdapter(ctx, config.IP)
 	if err != nil {
 		return nil, err
 	}
-	return openWithAdapter(config, adapter)
+	var port uint16
+	if protocol.LocalNetwork.Contains(config.IP) {
+		port = protocol.LocalTunnelPort
+	}
+	return openWithAdapter(config, adapter, port)
 }
 
-func openWithAdapter(config client.Config, adapter tun.Device) (*Tunnel, error) {
+func openWithAdapter(config client.Config, adapter tun.Device, port uint16) (*Tunnel, error) {
 	bind := newPacketBind(config.IP)
 	logger := &device.Logger{
 		Verbosef: func(string, ...any) {},
@@ -48,6 +52,12 @@ func openWithAdapter(config client.Config, adapter tun.Device) (*Tunnel, error) 
 	if err := dev.IpcSet("private_key=" + config.PrivateKey + "\n"); err != nil {
 		dev.Close()
 		return nil, err
+	}
+	if port != 0 {
+		if err := dev.IpcSet(fmt.Sprintf("listen_port=%d\n", port)); err != nil {
+			dev.Close()
+			return nil, err
+		}
 	}
 	if err := dev.Up(); err != nil {
 		dev.Close()
@@ -66,12 +76,12 @@ func (t *Tunnel) Update(state protocol.NetworkState) error {
 	}
 	for _, peer := range state.Peers {
 		if !protocol.ValidSecret(peer.PublicKey) || peer.PublicKey != strings.ToLower(peer.PublicKey) ||
-			!protocol.ValidSecret(peer.ProbeKey) || !protocol.ValidIP(peer.IP) || peer.IP == t.bind.ip ||
+			!protocol.ValidSecret(peer.ProbeKey) || !protocol.ValidTunnelIP(peer.IP) || peer.IP == t.bind.ip || !protocol.TunnelNetwork(t.bind.ip).Contains(peer.IP) ||
 			ips[peer.IP] || next[peer.PublicKey].IsValid() || len(peer.Endpoints) > 9 {
 			return errors.New("invalid peer configuration")
 		}
 		for _, addr := range peer.Endpoints {
-			if !protocol.ValidEndpoint(addr) {
+			if !t.bind.validEndpoint(addr) {
 				return errors.New("invalid peer endpoint")
 			}
 		}
@@ -100,7 +110,15 @@ func (t *Tunnel) Update(state protocol.NetworkState) error {
 }
 
 func (t *Tunnel) Poll(state protocol.NetworkState, addr netip.AddrPort) {
-	t.bind.poll(state.Cookie, addr)
+	for _, public := range t.bind.poll(state.Cookie, addr) {
+		var key device.NoisePublicKey
+		if err := key.FromHex(public); err == nil {
+			if peer := t.dev.LookupPeer(key); peer != nil {
+				// The reachable peer may have restarted and lost its previous session.
+				peer.ExpireCurrentKeypairs()
+			}
+		}
+	}
 }
 
 func (t *Tunnel) Report(port int) protocol.Report {

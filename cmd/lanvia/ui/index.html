@@ -43,6 +43,7 @@
           <p class="empty-list" id="relay-empty" hidden></p>
         </div>
       </div>
+      <button class="inventory-nav" id="show-local" type="button"><span data-icon="wifi"></span>局域网直连</button>
       <button class="inventory-nav" id="show-pairing" type="button"><span data-icon="settings"></span>设置</button>
       <button class="inventory-nav" id="show-about" type="button"><span data-icon="info"></span>关于</button>
       <div class="inventory-footer">
@@ -125,10 +126,27 @@
         <footer class="detail-actions"><button class="button danger" id="remove-relay" type="button">清除当前服务器</button></footer>
       </section>
 
+      <section class="panel local-page" id="local-page" aria-labelledby="local-title" hidden>
+        <header class="dialog-heading"><div><h2 id="local-title">局域网直连</h2><p>在同一局域网内发现并连接 Lanvia 设备。</p></div><span class="status" id="local-status-pill"><i></i><span></span></span></header>
+        <p class="inline-error" id="lan-error" role="status" hidden></p>
+        <div class="local-actions"><button class="button" id="activate-lan" type="button" hidden>切换到局域网</button><span id="lan-switch-note" hidden>已保存的服务器配对会保留。</span></div>
+        <section class="settings-card local-code-card" aria-labelledby="local-code-title">
+          <header><h3 id="local-code-title">本机配对码</h3><p>将配对码交给对方设备，限一台设备使用，15 分钟内有效。</p></header>
+          <div class="local-code-value"><code id="local-pair-code">点击生成配对码</code><button class="button icon-button" id="copy-local-code" type="button" aria-label="复制配对码" title="复制配对码" data-icon="copy" disabled></button></div>
+          <div class="form-actions"><button class="button primary" id="generate-local-code" type="button">生成配对码</button></div>
+        </section>
+        <section class="settings-card" aria-labelledby="local-devices-title">
+          <header><h3 id="local-devices-title">发现的设备</h3><p>设备需要启动 Lanvia，并处于同一个局域网。</p></header>
+          <div class="local-device-list" id="local-device-list"></div>
+          <p class="empty-list" id="local-device-empty">正在搜索局域网设备…</p>
+        </section>
+      </section>
+
       <section class="panel settings-page" id="settings-page" aria-labelledby="settings-title" hidden>
         <h2 id="settings-title">设置</h2>
         <section class="settings-card" aria-labelledby="pairing-card-title">
           <header><h3 id="pairing-card-title">配对设置</h3><p>管理服务器地址、配对码和 SSH 端口。</p></header>
+          <button class="button" id="activate-server" type="button" hidden>切换到已配对服务器</button>
           <form id="pair-form">
             <label for="server-input">服务器地址</label>
             <input id="server-input" type="text" inputmode="url" placeholder="输入自托管服务器地址" autocomplete="url" spellcheck="false" required>
@@ -204,6 +222,17 @@
     <h2 id="relay-dialog-title">清除当前服务器</h2>
     <p id="relay-dialog-message">清除后，本机将断开此服务器并删除本地配对信息，之后可以配对新的服务器。</p>
     <div class="form-actions"><button class="button" type="button" data-close>取消</button><button class="button danger" id="confirm-remove-relay" type="button">清除服务器</button></div>
+  </dialog>
+
+  <dialog id="local-pair-dialog" aria-labelledby="local-pair-dialog-title">
+    <h2 id="local-pair-dialog-title">配对局域网设备</h2>
+    <p id="local-pair-device"></p>
+    <form id="local-pair-form">
+      <label for="local-code-input">对方设备配对码</label>
+      <div class="input-action"><input id="local-code-input" type="password" autocomplete="off" spellcheck="false" placeholder="输入对方客户端生成的配对码" required><button class="button" id="local-paste" type="button">粘贴</button></div>
+      <p class="inline-error" id="local-pair-message" role="status" hidden></p>
+      <div class="form-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" id="local-pair-submit" type="submit">配对并连接</button></div>
+    </form>
   </dialog>
 
   <dialog id="quit-dialog" aria-labelledby="quit-title">

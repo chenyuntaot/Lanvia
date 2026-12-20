@@ -1,6 +1,6 @@
 # Lanvia 使用文档
 
-Lanvia 是自托管项目。设备使用服务器地址和配对码加入同一个私有网络。
+Lanvia 支持局域网直连和自托管私有网络。服务器模式通过服务器地址和配对码加入网络。
 
 服务器地址为 `$LANVIA_SERVER_URL`。从管理后台打开本教程或下载 Markdown 时，地址和端口由运行中的服务自动填入。随安装包附带的通用文档使用环境变量，按实际情况设置后再执行涉及服务器地址的命令。
 
@@ -114,7 +114,7 @@ sudo test -s .admin-password && sudo chmod 600 .admin-password
         -e "ABILO_DOMAIN=${lanvia_host%%:*}" "$@" -p 3478:3478/udp \
         -v lanvia-data:/data -v lanvia-certificates:/certificates \
         --mount "type=bind,src=$PWD/.admin-password,dst=/run/secrets/lanvia-admin,readonly" \
-        lanvia-server:0.6.1
+        lanvia-server:0.7.0
 )
 ```
 
@@ -149,12 +149,27 @@ Caddy 会在容器中申请和续签证书。用 **`sudo docker logs --tail 100 
 2. **分别配对。** 在[设备配对](#pairing)页复制服务器地址，并为每台电脑分别生成配对码。将地址和配对码填入客户端。每个配对码可用一次，15 分钟后失效。
 3. **确认在线。** 在[设备](#devices)页找到两台电脑。确认它们在线，复制目标电脑的 Lanvia 固定 IP，并记下它的 SSH 端口。
 
+### 局域网直连
+
+两台设备位于同一个局域网时，可以跳过公网服务器，直接通过客户端完成配对。
+
+1. 在两台设备上启动 Lanvia，并打开「局域网直连」。
+2. 在接收连接的设备上点击「生成配对码」。
+3. 在发起连接的设备中选择发现的目标设备，输入对方生成的配对码。
+4. 点击「配对并连接」。成功后，两台设备会保存彼此的身份，之后在同一局域网中自动恢复连接。
+
+两种模式分别保存配对。已配对服务器可在「设置」中切回，局域网配对可从「局域网直连」中恢复。
+
+局域网直连需要同一 IPv4 网段。如果系统防火墙限制入站，允许当前局域网访问 TCP 3479（加密配对）、UDP 3479（发现）和 UDP 3480（隧道）。部分访客 Wi-Fi 会隔离设备，同一 Wi-Fi 名称下也可能无法发现。
+
 ## macOS
 
 1. 下载并打开通用版 `Lanvia-macOS.dmg`，将 `Lanvia.app` 拖到「应用程序」再打开。
 2. 在「网络权限」引导里点「继续授权」，按系统提示完成验证。
 3. 点「配对设备」，填入服务器地址和配对码。可用 `⌘V` 或点「粘贴」。等本机显示「已连接」后，从设备列表复制目标 IP。
 4. 关闭窗口后连接会继续运行。点菜单栏的 Lanvia 图标可再次打开窗口，选择「退出 Lanvia」结束连接。
+
+如果两台 Mac 在同一局域网，可以从「局域网直连」页面配对，不需要填写服务器地址。
 
 如果要连进这台 Mac，打开「系统设置 → 通用 → 共享 → 远程登录」，设置哪些用户可以登录。参见 [Apple 远程登录指南](https://support.apple.com/zh-cn/guide/mac-help/mchlp1066/mac)。
 
@@ -164,6 +179,8 @@ Caddy 会在容器中申请和续签证书。用 **`sudo docker logs --tail 100 
 2. 在「网络权限」引导里点「继续授权」，再在 Windows 用户账户控制弹窗中授权。Windows 桌面版需要 Microsoft Edge WebView2 Runtime。
 3. 点「配对设备」，填入服务器地址和配对码。等本机显示「已连接」后，从设备列表复制目标 IP。
 4. 关闭窗口后连接会继续运行。点任务栏通知区域的 Lanvia 图标可再次打开窗口。
+
+如果两台 Windows 设备在同一局域网，可以从「局域网直连」页面配对，不需要填写服务器地址。
 
 如果要连进这台电脑，从 Windows 的「可选功能」安装 OpenSSH 服务器，再以管理员身份打开 PowerShell，启动 SSH 服务并设为自动启动。
 
@@ -190,6 +207,8 @@ Set-Service -Name sshd -StartupType Automatic
 2. 从应用启动器打开 Lanvia。在「网络权限」引导里点「继续授权」，在系统弹窗输入管理员凭据，然后注销并重新登录桌面。系统会将当前用户加入 `lanvia` 组。如果桌面没有提供授权弹窗，可以从本机终端运行 **`sudo usermod -aG lanvia "$USER"`**，再重新登录。
 3. 从「设置」输入服务器地址和配对码，点击「配对并连接」。如果这台机器已按命令行教程完成配对，桌面版会读取同一台机器的后台服务状态与固定 IP。
 4. 关闭窗口后，后台继续连接。可以从系统托盘或应用启动器重新打开 Lanvia。应用中的「断开连接」会停止连接并保留配对。
+
+Linux 桌面版也支持「局域网直连」，会自动搜索同一局域网内打开 Lanvia 的设备。
 
 桌面包安装时会启用 `lanvia-agent` 开机自启。如果应用提示后台服务不可用，可以运行 **`systemctl status lanvia-agent`** 查看状态，或用 **`sudo systemctl enable --now lanvia-agent`** 启动。使用新版桌面包后，CLI 也可继续操作同一个服务。
 
@@ -268,6 +287,25 @@ sudo lanvia status
 
 服务显示 `active` 但设备离线时，先看日志。如果提示待配对，按「首次配对」运行对应命令。如果曾手动断开，运行 **`sudo lanvia connect`**。若日志提示 TUN、配置网卡或权限错误，检查 `/dev/net/tun` 和 `iproute2`，修复后重启服务。
 
+### Linux 命令行局域网直连
+
+Linux 命令行客户端也可以跳过公网服务器。目标设备需要先启动 `lanvia-agent`，再生成局域网配对码：
+
+```sh
+sudo lanvia local-code
+```
+
+在发起连接的设备上，使用目标设备的局域网 IPv4 地址和配对码：
+
+```sh
+printf '目标设备的局域网 IPv4：'
+IFS= read -r lanvia_peer
+sudo lanvia local-pair "$lanvia_peer" -
+sudo lanvia status
+```
+
+在终端提示中粘贴配对码。配对记录保存在 `/var/lib/abilo/standalone.json.lan`，原有服务器配对保留。两端的 `lanvia-agent` 保持运行时，回到同一局域网会自动尝试恢复连接。用 **`sudo lanvia server-connect`** 切回已配对的服务器，用 **`sudo lanvia local-connect`** 切回局域网。
+
 ### 4. 允许其他设备通过 SSH 连进这台 Linux
 
 在目标 Linux 上安装并启用 OpenSSH 服务。在 Debian 和 Ubuntu 上服务名是 `ssh.service`。
@@ -294,7 +332,10 @@ printf 'Lanvia 网卡名：'
 IFS= read -r lanvia_interface
 printf '本机 SSH 端口：'
 IFS= read -r lanvia_ssh_port
+# 服务器组网
 sudo ufw allow in on "$lanvia_interface" from 10.231.240.0/24 to any port "$lanvia_ssh_port" proto tcp
+# 局域网直连
+sudo ufw allow in on "$lanvia_interface" from 10.232.0.0/16 to any port "$lanvia_ssh_port" proto tcp
 ```
 
 ## 通过 SSH 连接

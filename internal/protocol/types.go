@@ -11,11 +11,13 @@ import (
 )
 
 const (
-	Version         = "0.6.1"
+	Version         = "0.7.0"
 	API             = "/api/abilo/" // Stable endpoint for previously installed clients.
 	Subnet          = "10.231.240.0/24"
 	MaxDevices      = 64
 	DiscoveryPort   = 3478
+	LocalPairPort   = 3479
+	LocalTunnelPort = 3480
 	SyncInterval    = 4 * time.Second
 	ReportFreshness = 20 * time.Second
 	MaxFrame        = 1500
@@ -39,6 +41,18 @@ func ValidDeviceName(name string) bool {
 }
 
 var Network = netip.MustParsePrefix(Subnet)
+var LocalNetwork = netip.MustParsePrefix("10.232.0.0/16")
+
+func TunnelNetwork(ip netip.Addr) netip.Prefix {
+	if LocalNetwork.Contains(ip) {
+		return LocalNetwork
+	}
+	return Network
+}
+
+func ValidTunnelIP(ip netip.Addr) bool {
+	return ValidIP(ip) || LocalNetwork.Contains(ip) && ip != LocalNetwork.Addr() && ip != netip.AddrFrom4([4]byte{10, 232, 255, 255})
+}
 
 func NewSecret() (string, error) {
 	var secret [32]byte
@@ -66,6 +80,10 @@ func ValidEndpoint(addr netip.AddrPort) bool {
 	ip := addr.Addr()
 	return addr.Port() != 0 && ip.Is4() && ip.IsGlobalUnicast() &&
 		!ip.IsLinkLocalUnicast() && !Network.Contains(ip)
+}
+
+func ValidLANEndpoint(addr netip.AddrPort) bool {
+	return ValidEndpoint(addr) && !LocalNetwork.Contains(addr.Addr())
 }
 
 type Link struct {

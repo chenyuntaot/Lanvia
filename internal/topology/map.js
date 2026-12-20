@@ -12,6 +12,7 @@ export function networkGraph(devices, local = "") {
     name: device.name,
     ips: device.ips,
     online: Boolean(device.online),
+    status: device.status,
   }));
   const byIP = new Map(nodes.flatMap((device) => device.ips.map((ip) => [ip, device])));
   const byID = new Map(nodes.map((node) => [node.id, node]));
@@ -56,10 +57,14 @@ function svg(tag, attrs = {}, text) {
   return element;
 }
 
-function positions(nodes, available) {
+function positions(nodes, available, hasServer) {
   const width = Math.max(290, available);
   const nodeWidth = width < 500 ? Math.min(155, Math.floor((width - 45) / 2)) : width < 680 ? 144 : 166;
   const middle = width / 2;
+  if (!hasServer && nodes.length === 1) {
+    const center = { x: middle, y: 175 };
+    return { width, height: 350, nodeWidth, server: center, devices: [center] };
+  }
   if (nodes.length <= 8 && width >= 575) {
     const rows = Math.ceil(nodes.length / 2);
     const height = Math.max(350, rows * 104 + 38);
@@ -204,7 +209,7 @@ export function mountTopology(host, select) {
     renderKey = key;
     const { graph, server, selected } = data;
     const { nodes, links, local } = graph;
-    const layout = positions(nodes, scroll.clientWidth);
+    const layout = positions(nodes, scroll.clientWidth, Boolean(server));
     const { width, height, nodeWidth, server: center, devices } = layout;
     const art = svg("svg", {
       width: Math.round(width * zoom), height: Math.round(height * zoom), viewBox: `0 0 ${width} ${height}`,

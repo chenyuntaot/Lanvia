@@ -52,6 +52,8 @@ type peerPath struct {
 	directProbe probe
 	relayProbe  probe
 	direct      path
+	lastDirect  netip.AddrPort
+	reconnected bool
 	relay       path
 	incoming    map[netip.AddrPort]time.Time
 }
@@ -126,7 +128,7 @@ func (b *packetBind) BatchSize() int       { return 1 }
 
 func (b *packetBind) ParseEndpoint(value string) (conn.Endpoint, error) {
 	ip, err := netip.ParseAddr(value)
-	if err != nil || !protocol.ValidIP(ip) {
+	if err != nil || !protocol.ValidTunnelIP(ip) {
 		return nil, errors.New("invalid Lanvia peer address")
 	}
 	return endpoint{ip: ip}, nil
@@ -169,10 +171,20 @@ func (b *packetBind) sendLocked(ip netip.Addr, remote netip.AddrPort, kind byte,
 		}
 		return
 	}
+	if protocol.LocalNetwork.Contains(b.ip) {
+		return
+	}
 	select {
 	case b.relay <- frame:
 	default:
 	}
+}
+
+func (b *packetBind) validEndpoint(addr netip.AddrPort) bool {
+	if protocol.LocalNetwork.Contains(b.ip) {
+		return protocol.ValidLANEndpoint(addr)
+	}
+	return protocol.ValidEndpoint(addr)
 }
 
 func (b *packetBind) readUDP(live *liveBind) {
@@ -182,7 +194,7 @@ func (b *packetBind) readUDP(live *liveBind) {
 		if err != nil {
 			return
 		}
-		if protocol.ValidEndpoint(remote) {
+		if b.validEndpoint(remote) {
 			b.consume(packet[:n], remote, live)
 		}
 	}
@@ -251,6 +263,12 @@ func (b *packetBind) consume(frame []byte, remote netip.AddrPort, receiver *live
 	if now.Sub(pending.sent) >= pathLifetime || !bytes.Equal(nonce, pending.nonce[:]) {
 		return
 	}
+	if remote.IsValid() && protocol.LocalNetwork.Contains(b.ip) {
+		if peer.lastDirect.IsValid() && (peer.lastDirect != remote || !peer.direct.live(now)) {
+			peer.reconnected = true
+		}
+		peer.lastDirect = remote
+	}
 	*measured = path{addr: remote, at: now, rtt: now.Sub(pending.sent).Round(time.Millisecond).Milliseconds()}
 	pending.sent = time.Time{}
 	if remote.IsValid() {
@@ -266,6 +284,16 @@ func (b *packetBind) update(peers []protocol.Peer) {
 		old := b.peers[config.IP]
 		if old != nil && old.PublicKey == config.PublicKey && old.ProbeKey == config.ProbeKey {
 			old.Peer = config
+			if protocol.LocalNetwork.Contains(b.ip) {
+				if !slices.Contains(config.Endpoints, old.direct.addr) {
+					old.direct = path{}
+				}
+				for addr := range old.incoming {
+					if !slices.Contains(config.Endpoints, addr) {
+						delete(old.incoming, addr)
+					}
+				}
+			}
 			next[config.IP] = old
 			continue
 		}
@@ -275,18 +303,23 @@ func (b *packetBind) update(peers []protocol.Peer) {
 	b.peers = next
 }
 
-func (b *packetBind) poll(cookie string, observation netip.AddrPort) {
+func (b *packetBind) poll(cookie string, observation netip.AddrPort) []string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.live == nil {
-		return
+		return nil
 	}
 	if observation.IsValid() && protocol.ValidSecret(cookie) {
 		token, _ := hex.DecodeString(cookie)
 		_, _ = b.live.udp.WriteToUDPAddrPort(token, observation)
 	}
+	var reconnected []string
 	now := time.Now()
 	for _, peer := range b.peers {
+		if peer.reconnected {
+			reconnected = append(reconnected, peer.PublicKey)
+			peer.reconnected = false
+		}
 		for addr, expires := range peer.incoming {
 			if !expires.After(now) {
 				delete(peer.incoming, addr)
@@ -302,13 +335,14 @@ func (b *packetBind) poll(cookie string, observation netip.AddrPort) {
 			}
 		}
 		// Avoid relaying routine measurements when the direct path is healthy.
-		if !peer.direct.live(now) {
+		if !protocol.LocalNetwork.Contains(b.ip) && !peer.direct.live(now) {
 			if _, err := rand.Read(peer.relayProbe.nonce[:]); err == nil {
 				peer.relayProbe.sent = now
 				b.sendProbeLocked(peer, netip.AddrPort{}, protocol.FrameProbe, peer.relayProbe.nonce[:])
 			}
 		}
 	}
+	return reconnected
 }
 
 func (b *packetBind) links() []protocol.Link {
@@ -351,7 +385,7 @@ func (b *packetBind) candidates() []netip.AddrPort {
 			continue
 		}
 		candidate := netip.AddrPortFrom(prefix.Addr(), port)
-		if protocol.ValidEndpoint(candidate) && prefix.Addr().IsPrivate() && !slices.Contains(result, candidate) {
+		if b.validEndpoint(candidate) && prefix.Addr().IsPrivate() && !slices.Contains(result, candidate) {
 			result = append(result, candidate)
 			if len(result) == 8 {
 				break

@@ -30,6 +30,8 @@ let lastDetail = "";
 let selectedRelay;
 let lastRelayList = "";
 let checkingUpdates = false;
+let localPairTarget;
+let lastLocalList = "";
 const drawTopology = mountTopology($("network-topology"), selectDevice);
 
 function text(id, value) {
@@ -96,9 +98,14 @@ function changeButtons() {
   const locked = snapshot?.platform !== "darwin" && Boolean(snapshot?.permission);
   $("connect").disabled = !snapshot || busy || (locked && snapshot.permission === "unavailable");
   $("pair").disabled = !snapshot || busy || locked;
-  $("save-port").disabled = !snapshot?.configured || busy || locked;
+  $("save-port").disabled = !snapshot || busy || locked;
   $("device-submit").disabled = busy;
   $("remove-relay").disabled = busy || !snapshot?.configured;
+  $("generate-local-code").disabled = !snapshot || busy || locked || Boolean(snapshot?.lanError);
+  $("activate-lan").disabled = busy || locked;
+  $("activate-server").disabled = busy || locked;
+  $("local-pair-submit").disabled = busy || locked;
+  $("copy-local-code").disabled = !snapshot?.localPairCode;
   $("refresh").disabled = Boolean(pending);
   $("autostart").disabled = !snapshot || busy;
   $("check-updates").disabled = !snapshot || busy || checkingUpdates;
@@ -125,12 +132,12 @@ function renderPermissions(data) {
 }
 
 function render(data) {
-  const changedIdentity = !snapshot || snapshot.server !== data.server || snapshot.configured !== data.configured;
+  const changedIdentity = !snapshot || snapshot.server !== data.server || snapshot.configured !== data.configured || snapshot.localMode !== data.localMode;
   snapshot = data;
   const isRunning = data.state === "Running";
   const joining = isConnected(data.state);
   const tone = isRunning ? "good" : joining ? "wait" : data.localError ? "bad" : "";
-  const canToggle = data.configured && data.state !== "NeedsLogin";
+  const canToggle = (data.localMode ? data.lanPaired : data.configured) && data.state !== "NeedsLogin";
   status($("local-status"), data.stateLabel, tone);
   text("connect-label", canToggle ? (joining ? "断开连接" : "重新连接") : "配对设备");
   optionalText("local-error", data.localError);
@@ -141,7 +148,8 @@ function render(data) {
   text("server-version", service?.version ? `v${service.version}` : "—");
   text("server-relay", service ? (service.relay ? "正常" : "不可用") : "—");
   text("server-uptime", service ? duration(service.uptimeSec) : "—");
-  text("server-summary", service?.control ? `${duration(service.uptimeSec)} · v${service.version}` : serviceLabel);
+  text("server-summary", data.localMode ? (data.configured ? "服务器配对已保留" : "尚未配置服务器") :
+    service?.control ? `${duration(service.uptimeSec)} · v${service.version}` : serviceLabel);
   optionalText("server-error", data.serviceError);
   text("app-version", `Lanvia v${data.version}`);
   text("about-version", `v${data.version}`);
@@ -159,6 +167,7 @@ function render(data) {
     selectedRelay = undefined;
   }
   renderPermissions(data);
+  renderLocal(data);
   renderRelays();
   renderDevices();
   changeButtons();
@@ -169,6 +178,44 @@ function render(data) {
       $("permission-dialog").showModal();
     }
   }
+}
+
+function renderLocal(data) {
+  const code = data.localPairCode || "点击生成配对码";
+  text("local-pair-code", code);
+  status($("local-status-pill"), data.localMode ? data.stateLabel : "待配对", data.state === "Running" && data.localMode ? "good" : "");
+  $("activate-lan").hidden = !data.lanPaired || data.localMode;
+  $("lan-switch-note").hidden = $("activate-lan").hidden || !data.configured;
+  $("activate-server").hidden = !data.configured || !data.localMode;
+  optionalText("lan-error", data.lanError);
+  const listKey = JSON.stringify([data.localDevices || [], data.lanError || ""]);
+  if (listKey === lastLocalList) return;
+  lastLocalList = listKey;
+  const list = $("local-device-list");
+  const focusedID = list.contains(document.activeElement) ? document.activeElement.dataset.localId : undefined;
+  list.replaceChildren(...(data.localDevices || []).map((device) => {
+    const row = el("div", "", "local-device-row");
+    const tile = el("span", "", "device-icon");
+    tile.innerHTML = icon("devices", 17);
+    const label = el("span", "", "local-device-label");
+    label.append(el("strong", device.name || "Lanvia 设备"), el("code", `${device.address} · v${device.version || "—"}`));
+    const online = el("span", "", "row-status");
+    online.dataset.tone = "good";
+    online.append(el("i"), el("span", "在线"));
+    const button = el("button", device.codeReady ? (device.paired ? "重新配对" : "配对") :
+      device.paired ? "已配对" : "等待配对码", "button");
+    button.classList.toggle("primary", device.codeReady);
+    button.type = "button";
+    button.disabled = !device.codeReady;
+    button.dataset.localId = device.id;
+    button.dataset.localAddress = device.address;
+    row.append(tile, label, online, button);
+    return row;
+  }));
+  if (focusedID) [...list.querySelectorAll("[data-local-id]")]
+    .find((button) => button.dataset.localId === focusedID)?.focus({ preventScroll: true });
+  optionalText("local-device-empty", data.localDevices?.length || data.lanError ? "" :
+    "尚未发现设备。请确认对方已打开 Lanvia，且在同一局域网。");
 }
 
 function refresh() {
@@ -192,7 +239,7 @@ async function update(request, success) {
     if (success) showNotice(success);
     return true;
   } catch (error) {
-    if (request.action === "rename" || request.action === "remove") {
+    if (["rename", "remove", "local-rename", "local-remove"].includes(request.action)) {
       optionalText("device-message", errorMessage(error));
     } else if (page === "settings") {
       optionalText("settings-error", errorMessage(error));
@@ -217,7 +264,7 @@ async function copy(value, message) {
 }
 
 function rowKey(row) {
-  return row.local ? "local" : String(row.id || row.address);
+  return row.local ? "local" : String(row.lanId || row.id || row.address);
 }
 
 function deviceTone(row) {
@@ -268,7 +315,7 @@ function relayButton(row) {
   label.append(el("strong", row.name), el("code", row.address));
   const connection = el("span", "", "row-status");
   connection.dataset.tone = row.online ? "relay" : "idle";
-  connection.append(el("i"), el("span", row.online ? "在线" : "离线"));
+  connection.append(el("i"), el("span", snapshot.localMode ? "未使用" : row.online ? "在线" : "离线"));
   control.append(tile, label, connection);
   return control;
 }
@@ -287,10 +334,10 @@ function deviceRows() {
   const rows = (snapshot?.rows || []).map((row) => row.local ? {
     ...row, reportedOnline: row.online, online: snapshot.state === "Running", state: snapshot.stateLabel,
   } : row);
-  if (snapshot?.ips?.length && !rows.some((row) => row.local)) {
+  if (snapshot && !rows.some((row) => row.local)) {
     rows.unshift({
       local: true, online: snapshot.state === "Running", name: "本机",
-      address: snapshot.ips.join("  "), port: String(snapshot.sshPort), version: snapshot.version,
+      address: (snapshot.ips || []).join("  "), port: String(snapshot.sshPort), version: snapshot.version,
       lastSeen: "—", state: snapshot.stateLabel, path: "—", latency: "—",
     });
   }
@@ -300,7 +347,7 @@ function deviceRows() {
 function topologyData(rows) {
   const local = rows.find((row) => row.local);
   const devices = rows.map((row) => ({
-    id: rowKey(row), name: row.name, online: row.online,
+    id: rowKey(row), name: row.name, online: row.online, status: row.state,
     ips: (row.address || "").split(/\s+/).filter(Boolean),
     links: row.topologyLinks || [],
   }));
@@ -346,12 +393,13 @@ function renderDevices() {
   $("server-page").hidden = page !== "server";
   $("relay-page").hidden = page !== "relay";
   $("about-page").hidden = page !== "about";
-  for (const [id, target] of [["show-overview", "overview"], ["show-pairing", "settings"], ["show-about", "about"], ["show-server", "server"], ["toggle-relays", "relay"]]) {
+  $("local-page").hidden = page !== "local";
+  for (const [id, target] of [["show-overview", "overview"], ["show-pairing", "settings"], ["show-about", "about"], ["show-server", "server"], ["show-local", "local"], ["toggle-relays", "relay"]]) {
     if (page === target) $(id).setAttribute("aria-current", "page");
     else $(id).removeAttribute("aria-current");
   }
   const hasLocalDevice = rows.some((row) => row.local);
-  const topologyPage = ["overview", "device", "relay"].includes(page);
+  const topologyPage = ["overview", "device"].includes(page) || (page === "relay" && !snapshot?.localMode);
   $("network-topology").hidden = !topologyPage || !snapshot || !hasLocalDevice;
   const noDevices = page === "overview" && !rows.length;
   $("detail-empty").hidden = !noDevices;
@@ -366,7 +414,7 @@ function renderDevices() {
     text("relay-count", graph.relay);
     text("minimum-latency", graph.minimum ?? "—");
     $("latency-unit").hidden = graph.minimum === null;
-    const server = snapshot.state === "Running" && snapshot.serviceInfo?.control ? {
+    const server = !snapshot.localMode && snapshot.state === "Running" && snapshot.serviceInfo?.control ? {
       name: page === "relay" ? (relayServers()[0]?.name || "中继服务器") : "Lanvia VPS",
       ips: snapshot.server ? [snapshot.server.replace(/^https?:\/\//, "")] : [],
       online: true,
@@ -388,7 +436,8 @@ function renderDevices() {
       const service = snapshot.serviceInfo;
       text("relay-title", relay.name);
       text("relay-address", relay.address);
-      status($("relay-status"), relay.online ? "在线" : snapshot.serviceError ? "不可用" : "离线", relay.online ? "good" : "bad");
+      status($("relay-status"), snapshot.localMode ? "未使用" : relay.online ? "在线" :
+        snapshot.serviceError ? "不可用" : "离线", snapshot.localMode ? "" : relay.online ? "good" : "bad");
       text("relay-version", service?.version ? `v${service.version}` : "—");
       text("relay-control", service?.control ? "正常" : "不可用");
       text("relay-uptime", service ? duration(service.uptimeSec) : "—");
@@ -439,7 +488,7 @@ function renderDetail(row) {
   text("detail-last-seen", row.lastSeen);
   $("copy-ip").disabled = !row.address;
 
-  const direct = row.online && row.path === "直连";
+  const direct = row.online && ["直连", "局域网直连"].includes(row.path);
   const relay = row.online && (row.path === "通过 VPS" || row.path === "其他中继");
   const measured = !row.local && snapshot.state === "Running" && (direct || relay);
   status($("detail-path"), row.local ? "本机" : !row.online ? "离线" :
@@ -467,14 +516,14 @@ function renderDetail(row) {
     `ssh ${port === 22 ? "" : `-p ${port} `}user@${ip}` : "";
   text("ssh-command", ssh);
   $("ssh-box").hidden = !ssh;
-  $("rename-device").hidden = !row.id || !row.revision;
+  $("rename-device").hidden = !row.lanId && (!row.id || !row.revision);
   $("remove-device").hidden = $("rename-device").hidden || (row.reportedOnline ?? row.online);
 }
 
 function editDevice(action, row) {
   deviceEditor = { action, row };
   const rename = action === "rename";
-  const confirm = !rename;
+  const confirm = !rename && !row.lanId;
   text("device-dialog-title", rename ? "修改设备名称" : "删除离线设备");
   text("selected-device", rename ? `${row.name} · ${row.address || "—"}` :
     `删除 ${row.name} 的记录后，该设备需要重新配对。`);
@@ -486,7 +535,7 @@ function editDevice(action, row) {
   $("admin-password").required = confirm;
   $("admin-name").value = confirm ? "admin" : "";
   $("admin-password").value = "";
-  $("device-submit").classList.toggle("danger", action === "remove");
+  $("device-submit").classList.toggle("danger", !rename);
   text("device-submit", rename ? "保存名称" : "删除设备");
   optionalText("device-message", "");
   $("device-dialog").showModal();
@@ -527,6 +576,16 @@ $("show-overview").addEventListener("click", () => showPage("overview"));
 $("show-server").addEventListener("click", () => showPage("server"));
 $("show-pairing").addEventListener("click", () => showPage("settings"));
 $("show-about").addEventListener("click", () => showPage("about"));
+$("show-local").addEventListener("click", () => {
+  showPage("local");
+  refresh();
+});
+$("activate-lan").addEventListener("click", async () => {
+  if (await update({ action: "local-connect" }, "正在连接局域网设备")) showPage("overview");
+});
+$("activate-server").addEventListener("click", async () => {
+  if (await update({ action: "server-connect" }, "正在连接服务器")) showPage("overview");
+});
 $("settings").addEventListener("click", () => showPage("settings"));
 $("toggle-devices").addEventListener("click", () => {
   const inventory = $("device-inventory");
@@ -538,10 +597,69 @@ $("toggle-relays").addEventListener("click", () => {
   inventory.hidden = !inventory.hidden;
   $("toggle-relays").setAttribute("aria-expanded", String(!inventory.hidden));
 });
+$("generate-local-code").addEventListener("click", async () => {
+  if (await update({ action: "local-code" }, "局域网配对码已生成")) showPage("local");
+});
+$("copy-local-code").addEventListener("click", () => copy(snapshot?.localPairCode, "已复制局域网配对码"));
+$("local-device-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-local-address]");
+  if (!button || button.disabled || busy) return;
+  localPairTarget = {
+    name: button.closest(".local-device-row")?.querySelector("strong")?.textContent || "局域网设备",
+    address: button.dataset.localAddress,
+    id: button.dataset.localId,
+  };
+  text("local-pair-device", `${localPairTarget.name} · ${localPairTarget.address}`);
+  $("local-code-input").value = "";
+  optionalText("local-pair-message", "");
+  $("local-pair-dialog").showModal();
+  $("local-code-input").focus();
+});
+$("local-paste").addEventListener("click", async () => {
+  try {
+    $("local-code-input").value = (await call("ReadClipboard")).trim();
+    $("local-code-input").focus();
+  } catch (error) {
+    optionalText("local-pair-message", errorMessage(error));
+  }
+});
+$("local-pair-dialog").addEventListener("close", () => {
+  $("local-code-input").value = "";
+  localPairTarget = undefined;
+});
+$("local-pair-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!localPairTarget || busy) return;
+  if (snapshot?.permission) {
+    optionalText("local-pair-message", "请先完成网络权限引导。");
+    return;
+  }
+  optionalText("local-pair-message", "");
+  busy = true;
+  changeButtons();
+  try {
+    await call("Apply", {
+      action: "local-pair", localAddress: localPairTarget.address,
+      localId: localPairTarget.id, localCode: $("local-code-input").value.trim(),
+    });
+    $("local-pair-dialog").close();
+    if (pending) await pending;
+    await refresh();
+    showPage("overview");
+    showNotice("局域网设备已配对");
+  } catch (error) {
+    optionalText("local-pair-message", errorMessage(error));
+  } finally {
+    busy = false;
+    changeButtons();
+  }
+});
 $("connect").addEventListener("click", () => {
   if (snapshot?.permission && snapshot.platform !== "darwin") {
     $("permission-dialog").showModal();
-  } else if (!snapshot?.configured || snapshot.state === "NeedsLogin") {
+  } else if (snapshot?.localMode && !snapshot.lanPaired) {
+    showPage("local");
+  } else if (!(snapshot?.configured || snapshot?.localMode) || snapshot.state === "NeedsLogin") {
     showPage("settings");
     $("pair-code").focus();
   } else {
@@ -612,7 +730,8 @@ $("device-form").addEventListener("submit", async (event) => {
   const { action, row } = deviceEditor;
   optionalText("device-message", "");
   const success = await update({
-    action, deviceId: row.id, revision: row.revision, name: $("device-name").value.trim(),
+    action: row.lanId ? `local-${action}` : action, localId: row.lanId,
+    deviceId: row.id, revision: row.revision, name: $("device-name").value.trim(),
     username: $("admin-name").value, password: $("admin-password").value,
   }, action === "rename" ? "设备名称已保存" : "已删除设备记录");
   if (success) $("device-dialog").close();

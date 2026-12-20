@@ -99,6 +99,10 @@ func ValidPort(port int) bool {
 }
 
 func SaveConfig(path string, config Config) error {
+	return saveJSON(path, config)
+}
+
+func saveJSON(path string, value any) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -108,7 +112,7 @@ func SaveConfig(path string, config Config) error {
 		return err
 	}
 	defer os.Remove(temp.Name())
-	writeErr := json.NewEncoder(temp).Encode(config)
+	writeErr := json.NewEncoder(temp).Encode(value)
 	if err := errors.Join(writeErr, temp.Sync(), temp.Close()); err != nil {
 		return err
 	}

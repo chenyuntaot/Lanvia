@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"runtime"
@@ -20,8 +21,11 @@ import (
 	"unicode/utf8"
 
 	"lanvia/internal/client"
+	"lanvia/internal/lan"
 	"lanvia/internal/protocol"
 	"lanvia/internal/tunnel"
+
+	"golang.org/x/term"
 )
 
 var clientVersion = protocol.Version
@@ -30,6 +34,7 @@ type app struct {
 	configPath string
 	runtime    *agentStatus
 	changed    chan struct{}
+	local      *localRuntime
 }
 
 func (a app) config() (client.Config, error) {
@@ -64,7 +69,7 @@ func (a app) join(ctx context.Context, server, code string, port int) error {
 	sameServer := config.Token != "" && !config.Pending && config.Server == server
 	if code == "" && sameServer {
 		config.SSHPort = port
-		return a.setConnected(config, true)
+		return a.connectServer(config)
 	}
 	if !protocol.ValidPairingCode(code) {
 		return errors.New("请输入 Lanvia 管理后台生成的配对码")
@@ -118,6 +123,11 @@ func (a app) join(ctx context.Context, server, code string, port int) error {
 	if err := a.save(pending); err != nil {
 		return err
 	}
+	if a.local != nil {
+		if err := a.setLANConnection(false, false); err != nil {
+			return err
+		}
+	}
 	if !sameServer || recovery {
 		_ = os.Remove(staging)
 	}
@@ -151,7 +161,7 @@ func prepareEnrollment(path, server string, port int, recoveryHash string) (clie
 }
 
 func (a app) localStatus(config client.Config) (client.Status, error) {
-	if config.Token == "" || config.Pending {
+	if !protocol.LocalNetwork.Contains(config.IP) && (config.Token == "" || config.Pending) {
 		return client.Status{State: "Unpaired"}, nil
 	}
 	status := client.Status{State: "Stopped", IPs: []string{config.IP.String()}}
@@ -183,6 +193,33 @@ func (a app) setConnected(config client.Config, connect bool) error {
 	return nil
 }
 
+func (a app) connectServer(config client.Config) error {
+	if err := a.setConnected(config, true); err != nil {
+		return err
+	}
+	if a.local != nil {
+		return a.setLANConnection(false, false)
+	}
+	return nil
+}
+
+func (a app) toggleConnection(connect bool) error {
+	if a.local != nil {
+		local, err := a.localConfig()
+		if err != nil {
+			return err
+		}
+		if local.Active {
+			return a.setLANConnection(true, connect)
+		}
+	}
+	config, err := a.config()
+	if err != nil {
+		return err
+	}
+	return a.setConnected(config, connect)
+}
+
 func (a app) setPort(port int) error {
 	if !client.ValidPort(port) {
 		return errors.New("SSH 端口必须在 1 到 65535 之间")
@@ -190,9 +227,6 @@ func (a app) setPort(port int) error {
 	config, err := a.config()
 	if err != nil {
 		return err
-	}
-	if config.Token == "" || config.Pending {
-		return errors.New("请先配对")
 	}
 	config.SSHPort = port
 	return a.save(config)
@@ -215,7 +249,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	a := app{configPath: configPath, runtime: &agentStatus{}, changed: make(chan struct{}, 1)}
+	a := app{configPath: configPath, runtime: &agentStatus{}, changed: make(chan struct{}, 1), local: &localRuntime{discovery: lan.NewDiscovery()}}
 	if (len(args) == 3 || len(args) == 4) && args[0] == "join" {
 		return a.joinCommand(args)
 	}
@@ -240,6 +274,17 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		local, err := a.localConfig()
+		if err != nil {
+			return err
+		}
+		if local.Active {
+			fmt.Printf("LAN | %s | SSH %d\n", local.IP, config.SSHPort)
+			for _, peer := range local.Peers {
+				fmt.Printf("%s\t%s\tSSH %d\n", peer.Name, peer.IP, peer.SSHPort)
+			}
+			return nil
+		}
 		if config.Token == "" {
 			fmt.Println("待配对")
 			return nil
@@ -259,14 +304,44 @@ func run(args []string) error {
 			}
 		}
 		return nil
-	case len(args) >= 3 && (args[0] == "rename" || args[0] == "remove"):
-		return a.deviceCommand(ctx, args)
-	case len(args) == 1 && (args[0] == "connect" || args[0] == "disconnect"):
+	case len(args) == 1 && args[0] == "local-code":
+		code, err := a.generateLocalCode()
+		if err != nil {
+			return err
+		}
+		fmt.Println(code)
+		return nil
+	case len(args) == 3 && args[0] == "local-pair" && args[2] == "-":
+		address, err := netip.ParseAddr(args[1])
+		if err != nil {
+			return errors.New("局域网设备地址无效")
+		}
+		var code string
+		if term.IsTerminal(int(os.Stdin.Fd())) {
+			code, err = promptPairingCode()
+		} else {
+			var data []byte
+			data, err = io.ReadAll(io.LimitReader(os.Stdin, 4096))
+			code = string(data)
+		}
+		if err != nil {
+			return err
+		}
+		pair, done := context.WithTimeout(life, 12*time.Second)
+		defer done()
+		return a.localPair(pair, address, "", code)
+	case len(args) == 1 && args[0] == "local-connect":
+		return a.setLANConnection(true, true)
+	case len(args) == 1 && args[0] == "server-connect":
 		config, err := a.config()
 		if err != nil {
 			return err
 		}
-		return a.setConnected(config, args[0] == "connect")
+		return a.connectServer(config)
+	case len(args) >= 3 && (args[0] == "rename" || args[0] == "remove"):
+		return a.deviceCommand(ctx, args)
+	case len(args) == 1 && (args[0] == "connect" || args[0] == "disconnect"):
+		return a.toggleConnection(args[0] == "connect")
 	case len(args) == 2 && args[0] == "ssh-port":
 		port, err := strconv.Atoi(args[1])
 		if err != nil {
@@ -331,8 +406,11 @@ func (a app) deviceCommand(ctx context.Context, args []string) error {
 	return a.desktopAction(ctx, input)
 }
 
-const usage = `用法：lanvia [join HTTPS_URL CODE_FILE [SSH_PORT] | status | connect | disconnect | ssh-port PORT | agent]
+const usage = `用法：lanvia [join HTTPS_URL CODE_FILE [SSH_PORT] | status | connect | disconnect | ssh-port PORT | agent | local-code]
       lanvia rename ID NAME
       lanvia remove ID ADMIN_USER
+      lanvia local-pair LAN_IP -
+      lanvia local-connect | server-connect
 配对时用 - 代替 CODE_FILE，可在终端粘贴配对码后按回车提交。
+局域网直连时，在目标设备运行 local-code 生成配对码，再在本机运行 local-pair。
 删除设备时指定管理员账号，并通过标准输入传入密码。`

@@ -3,11 +3,14 @@ package tunnel
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
+
+	"lanvia/internal/protocol"
 
 	"golang.org/x/sys/windows"
 	"golang.zx2c4.com/wireguard/tun"
@@ -24,7 +27,7 @@ func openAdapter(ctx context.Context, local netip.Addr) (tun.Device, error) {
 		return nil, fmt.Errorf("创建 Lanvia 网卡失败，请确认 wintun.dll 和 Lanvia 位于同一目录：%w", err)
 	}
 	if err = netsh(ctx, "interface", "ipv4", "set", "address", "name="+name,
-		"source=static", "address="+local.String(), "mask=255.255.255.0", "gateway=none", "store=active"); err == nil {
+		"source=static", "address="+local.String(), "mask="+net.IP(net.CIDRMask(protocol.TunnelNetwork(local).Bits(), 32)).String(), "gateway=none", "store=active"); err == nil {
 		err = netsh(ctx, "interface", "ipv4", "set", "subinterface", "interface="+name, "mtu=1280", "store=active")
 	}
 	if err != nil {
